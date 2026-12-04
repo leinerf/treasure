@@ -9,8 +9,10 @@
     "scripts": {
         "build": "tsc",
         "start:dev": "NODE_ENV=dev tsx src/app/api/index.ts",
+        "start:test": "NODE_ENV=test tsx src/app/api/index.ts",
         "test": "NODE_ENV=test vitest --coverage",
-        "migration_run_dev": "NODE_ENV=dev npx drizzle-kit migrate --config ./src/infra/db/drizzle.config.ts",
+        "check:main-branch": "test \"$(git branch --show-current)\" = main || { echo \"Refusing: dev database migrations are only allowed on main (current branch: $(git branch --show-current))\" >&2; exit 1; }",
+        "migration_run_dev": "npm run check:main-branch --silent && NODE_ENV=dev npx drizzle-kit migrate --config ./src/infra/db/drizzle.config.ts",
         "migration_run_test": "NODE_ENV=test npx drizzle-kit migrate --config ./src/infra/db/drizzle.config.ts",
         "migration_generate_dev": "NODE_ENV=dev npx drizzle-kit generate --config ./src/infra/db/drizzle.config.ts",
         "migration_generate_test": "NODE_ENV=test npx drizzle-kit generate --config ./src/infra/db/drizzle.config.ts"
