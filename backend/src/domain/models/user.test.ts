@@ -705,4 +705,102 @@ describe('User Model Tests', () => {
       });
     });
   });
+
+  // Error messages are sent to the client and written to logs, so they must never contain
+  // what the user typed: passwords, codes, emails or usernames.
+  describe('Error messages do not leak user input', () => {
+    // Fails the regex (no special character) but is distinctive enough to search for.
+    const badPassword = 'NoSpecialChar123';
+
+    const expectNoLeak = async (action: Promise<unknown>, errorType: new (...args: any[]) => Error, ...secrets: string[]) => {
+      const err = await action.then(
+        () => { throw new Error('Expected the action to fail'); },
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(errorType);
+      const message = (err as Error).message;
+      for (const secret of secrets) {
+        expect(message).not.toContain(secret);
+      }
+    };
+
+    const createTestUser = async () => {
+      const { emailCode } = await User.createEmailVerificationCode(email);
+      await User.createNewUser(username, email, emailCode.code, password);
+      const { jwt } = await User.createUserAuthentication(username, password);
+      return jwt;
+    };
+
+    beforeEach(async () => {
+      await cleanUpTestDB();
+    });
+    afterEach(async () => {
+      await cleanUpTestDB();
+    });
+
+    test('Invalid password at registration is not in the message', async () => {
+      await expectNoLeak(
+        User.createNewUser(username, email, '123456', badPassword),
+        InvalidPasswordError, badPassword, email
+      );
+    });
+    test('Invalid email at registration is not in the message', async () => {
+      await expectNoLeak(
+        User.createNewUser(username, 'not-an-email', '123456', password),
+        InvalidEmailError, 'not-an-email', password
+      );
+    });
+    test('Invalid email when requesting a code is not in the message', async () => {
+      await expectNoLeak(User.createEmailVerificationCode('leaky-email'), InvalidEmailError, 'leaky-email');
+    });
+    test('Wrong verification code is not in the message', async () => {
+      await User.createEmailVerificationCode(email);
+      await expectNoLeak(
+        User.createNewUser(username, email, '999999', password),
+        EmailVerificationNotFoundError, '999999', email, password
+      );
+    });
+    test('Invalid new password on update is not in the message', async () => {
+      const jwt = await createTestUser();
+      await expectNoLeak(User.updatePassword(password, badPassword, jwt), InvalidPasswordError, badPassword, password);
+    });
+    test('Wrong old password on update is not in the message', async () => {
+      const jwt = await createTestUser();
+      await expectNoLeak(User.updatePassword('WrongOld!123', 'NewPassword!123', jwt), InvalidPasswordError, 'WrongOld!123', 'NewPassword!123');
+    });
+    test('Unknown username at login is not in the message', async () => {
+      await expectNoLeak(User.createUserAuthentication('ghostuser', password), UserNotFoundError, 'ghostuser', password);
+    });
+    test('Wrong password at login is not in the message', async () => {
+      await createTestUser();
+      await expectNoLeak(User.createUserAuthentication(username, 'WrongPass!123'), InvalidPasswordError, 'WrongPass!123', username);
+    });
+    test('Unknown email on password reset request is not in the message', async () => {
+      await expectNoLeak(User.createPasswordResetCode('ghost@example.com'), UserNotFoundError, 'ghost@example.com');
+    });
+    test('Invalid email on password reset request is not in the message', async () => {
+      await expectNoLeak(User.createPasswordResetCode('leaky-email'), InvalidEmailError, 'leaky-email');
+    });
+    test('Unknown reset code is not in the message', async () => {
+      await expectNoLeak(User.resetPassword('NewPassword!123', '424242'), PasswordResetCodeNotFoundError, '424242', 'NewPassword!123');
+    });
+    test('Invalid new password on reset is not in the message', async () => {
+      await createTestUser();
+      const { passwordResetCode } = await User.createPasswordResetCode(email);
+      await expectNoLeak(
+        User.resetPassword(badPassword, passwordResetCode.code),
+        InvalidPasswordError, badPassword, passwordResetCode.code, email
+      );
+    });
+    test('Expired reset code is not in the message', async () => {
+      await createTestUser();
+      const { passwordResetCode } = await User.createPasswordResetCode(email);
+      passwordResetCode.expiresAt = new Date(Date.now() - 1000);
+      await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
+      await expectNoLeak(
+        User.resetPassword('NewPassword!123', passwordResetCode.code),
+        InvalidPasswordResetCodeError, passwordResetCode.code
+      );
+    });
+  });
 });

@@ -1,8 +1,8 @@
 import { EntryNotFoundError } from "./EntryNotFound.js";
 
 export class EmailVerificationNotFoundError extends EntryNotFoundError {
-    constructor(email: string) {
-        super(`Email verification not found for email: ${email}`);
+    constructor() {
+        super(`Email verification not found`);
         this.name = "EmailVerificationNotFoundError";
     }
 }

@@ -21,7 +21,7 @@ class UserController {
         const { newUsername } = req.body;
         const { user } = await User.updateUsername(newUsername, jwt);
         
-        LoggingService.info(`Username updated successfully for user with id: ${user.id}, email: ${user.email}, username: ${user.username}`);
+        LoggingService.info(`Username updated successfully for user with id: ${user.id}`);
         return res.status(200).json({ user: UserController.filterUser(user), message: "Username updated successfully" });
     }
     
@@ -42,7 +42,7 @@ class UserController {
         const { newEmail, emailVerificationCode } = req.body;
         const { user } = await User.updateEmail(newEmail, emailVerificationCode, jwt);
         
-        LoggingService.info(`Email updated successfully for user with id: ${user.id}, username: ${user.username}, email: ${user.email} to ${newEmail}`);
+        LoggingService.info(`Email updated successfully for user with id: ${user.id}`);
         return res.status(200).json({ user: UserController.filterUser(user), message: "Email updated successfully" });
     }
 
@@ -118,7 +118,7 @@ class UserController {
         const userId  = req.params.userId as string;
         const { user }  = await User.adminDeleteUser(jwt, userId);
 
-        LoggingService.info(`User deleted successfully with id: ${user?.id}, username: ${user?.username}, email: ${user?.email}`);
+        LoggingService.info(`User deleted successfully with id: ${user?.id}`);
         return res.status(200).json({ message: "User deleted successfully" });
         
     }

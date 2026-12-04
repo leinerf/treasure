@@ -16,7 +16,7 @@ class AuthController {
         const { username, email, emailVerificationCode, password } = req.body;
         const { user } = await User.createNewUser(username, email, emailVerificationCode, password);
         
-        LoggingService.info(`New user registered with email: ${email} and id: ${user.id}`);
+        LoggingService.info(`New user registered id: ${user.id}`);
         return res.status(200).json({ message: "User registered successfully" });
     }
 
@@ -48,7 +48,7 @@ class AuthController {
         }
         const { user } = await User.resetPassword(newPassword, code);
 
-        LoggingService.info(`Password reset successfully for user with id: ${user.id}, email: ${user.email} and code: ${code} `);
+        LoggingService.info(`Password reset successfully for user with id: ${user.id}`);
         return res.status(200).json({ message: "Password reset successfully" });
     }
 }

@@ -22,7 +22,7 @@ app.use(cookieParser());
 
 app.get("/api/test", async (req, res) => {
     console.log("Test API endpoint hit");
-    console.log(req.cookies.jwt)
+    console.log(req.cookies.jwt !== undefined)
     console.log("test db connection")
     const dbConnected = await checkDbConnection();
     if (!dbConnected) {

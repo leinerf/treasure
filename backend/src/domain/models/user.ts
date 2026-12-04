@@ -31,7 +31,7 @@ import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 class User {
     public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification }> {
         if(!User.validateEmail(email)){
-            throw new InvalidEmailError("Invalid email format: " + email);
+            throw new InvalidEmailError("Invalid email format");
         }
         const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByEmail(email);
         if(existingEmailCode){
@@ -47,34 +47,34 @@ class User {
 
     public static async createNewUser(username: string, email: string, emailVerificationCode: string, password: string): Promise<{ user: UserEntity }> {
         if(!User.validateUsername(username)){
-            throw new InvalidUsernameError("Invalid username format: " + username);
+            throw new InvalidUsernameError("Invalid username format");
         }
         
         if(!User.validateEmail(email)){
-            throw new InvalidEmailError("Invalid email format: " + email);
+            throw new InvalidEmailError("Invalid email format");
         }
 
         if(!User.validatePassword(password)){
-            throw new InvalidPasswordError("Invalid password format: " + password);
+            throw new InvalidPasswordError("Invalid password format");
         }
 
         const existingUserWithEmail: UserEntity | null = await UserRepository.findOneByEmail(email);
         if(existingUserWithEmail){
-            throw new UserExistsError("User with this email already exists: " + email);
+            throw new UserExistsError("User with this email already exists");
         }
 
         const existingUserWithUsername: UserEntity | null = await UserRepository.findOneByUsername(username);            
         if(existingUserWithUsername){
-            throw new UserExistsError("User with this username already exists: " + username);
+            throw new UserExistsError("User with this username already exists");
         }
 
         const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, email);
         if(!existingEmailCode){
-            throw new EmailVerificationNotFoundError(email);
+            throw new EmailVerificationNotFoundError();
         }
         
         if(existingEmailCode.expiresAt < new Date()){
-            throw new InvalidEmailVerificationError("Email verification code has expired for email: " + email + " at " + existingEmailCode.expiresAt + ". Request a new verification code.");
+            throw new InvalidEmailVerificationError("Email verification code has expired. Request a new verification code.");
         }
         
         const hashedPassword = User.hash(password);
@@ -84,7 +84,7 @@ class User {
         await UserRepository.saveUserAndDeleteEmailVerification({ username, email, password: hashedPassword, role: Role.User }, existingEmailCode.id);
         const newUser: UserEntity | null = await UserRepository.findOneByUsernameAndEmail(username, email);
         if(!newUser){
-            throw new UserNotFoundError("Failed to retrieve the newly created user with username: " + username + " and email: " + email)
+            throw new UserNotFoundError("Failed to retrieve the newly created user with username and email.")
         }
         return { user: newUser }
     }
@@ -107,7 +107,7 @@ class User {
             throw new InvalidJWTError("Invalid JWT");
         }
         if(!User.validateUsername(newUsername)){
-            throw new InvalidUsernameError("could not validate username: " + newUsername);
+            throw new InvalidUsernameError("Invalid username format");
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
@@ -115,7 +115,7 @@ class User {
         }
         
         if(existingUser.username === newUsername){
-            throw new InvalidUsernameError("New username is the same as the current username");
+            throw new InvalidUsernameError("New username cannot be the same as the current username");
         }
 
         const updatedUser = await UserRepository.updateById(userId, { username: newUsername });
@@ -131,7 +131,7 @@ class User {
             throw new InvalidJWTError("Invalid JWT");
         }
         if(!User.validatePassword(newPassword)){
-            throw new InvalidPasswordError("could not validate password: " + newPassword);
+            throw new InvalidPasswordError("Invalid password format");
         }
         
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
@@ -141,10 +141,10 @@ class User {
         }
 
         if(!User.validateHash(oldPassword, existingUser.password)){
-            throw new InvalidPasswordError("Old password is incorrect");
+            throw new InvalidPasswordError("Incorrect old password");
         }
         if(User.validateHash(newPassword, existingUser.password)){
-            throw new InvalidPasswordError("New password cannot be the same as the old password");
+            throw new InvalidPasswordError("New password must be different from the old password");
         }
         
         const hashedPassword = User.hash(newPassword);
@@ -154,18 +154,18 @@ class User {
             
         const updatedUser = await UserRepository.updateById(userId, { password: hashedPassword });
         if(!updatedUser){
-            throw new UserError("Failed to retrieve updated user with id: " + userId);
+            throw new UserError("Failed to update user with id: " + userId);
         }
         return { user: updatedUser }
     }
 
     public static async createPasswordResetCode(email: string): Promise<{ passwordResetCode: PasswordReset }> {
         if(!User.validateEmail(email)){
-            throw new InvalidEmailError("Invalid email: " + email);
+            throw new InvalidEmailError("Invalid email");
         }
         const existingUser = await UserRepository.findOneByEmail(email);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with email: " + email);
+            throw new UserNotFoundError("User not found with given email.");
         }
         
         const existingPasswordResetCode: PasswordReset | null = await PasswordResetRepository.findOneByEmail(email);
@@ -188,30 +188,30 @@ class User {
     public static async resetPassword(newPassword: string, code: string): Promise<{ user: UserEntity }> {
         const passwordResetCode: PasswordReset | null = await PasswordResetRepository.findOneByCode(code);
         if(!passwordResetCode){
-            throw new PasswordResetCodeNotFoundError("Password reset code not found: " + code);
+            throw new PasswordResetCodeNotFoundError("Password reset code not found");
         }
 
         if(passwordResetCode.expiresAt < new Date()){
-            throw new InvalidPasswordResetCodeError("Password reset code has expired: " + code  + ". Request a new password reset code.");
+            throw new InvalidPasswordResetCodeError("Password reset code has expired. Request a new password reset code.");
         }
         const user: UserEntity | null = await UserRepository.findOneByEmail(passwordResetCode.email);
         if(!user){
-            throw new UserNotFoundError("User not found with email: " + passwordResetCode.email);
+            throw new UserNotFoundError("User not found with email");
         }
         if(User.validateHash(newPassword, user.password)){
-            throw new InvalidPasswordError("New password cannot be the same as the old password");
+            throw new InvalidPasswordError("New password must be different from the old password");
         }
         if(!User.validatePassword(newPassword)){
-            throw new InvalidPasswordError("Invalid new password: " + newPassword);
+            throw new InvalidPasswordError("Invalid new password format");
         }
         const hashedPassword = User.hash(newPassword);
         if(!hashedPassword){
-            throw new UserError("Failed to hash new password");
+            throw new UserError("Failed to hash new password for user with id: " + user.id);
         }
         
         const updatedUser = await UserRepository.updatePasswordAndDeletePasswordResetCode(user.id, hashedPassword, passwordResetCode.id);
         if(!updatedUser){
-            throw new UserError("Failed to update user password");
+            throw new UserError("Failed to update password for user with id: " + user.id);
         }
         return { user: updatedUser  }
     }
@@ -228,11 +228,11 @@ class User {
 
         const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, newEmail);
         if(!emailCode) {
-            throw new EmailVerificationNotFoundError(newEmail);
+            throw new EmailVerificationNotFoundError();
         }
         const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerification(existingUser.id, newEmail, emailCode.id);
         if(!updatedUser){
-            throw new UserError("Failed to update user email");
+            throw new UserError("Failed to update email for user with id: " + existingUser.id);
         }
         existingUser.email = updatedUser.email;
 
@@ -300,7 +300,7 @@ class User {
     public static async createUserAuthentication(username: string, password: string): Promise<{ jwt: string }> {
         const existingUser: UserEntity | null = await UserRepository.findOneByUsername(username);
         if(!existingUser){
-            throw new UserNotFoundError("User does not exist with username: " + username);
+            throw new UserNotFoundError("User does not exist with username");
         }
 
         if(!User.validateHash(password, existingUser.password)){
