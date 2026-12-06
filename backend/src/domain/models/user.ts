@@ -243,6 +243,10 @@ class User {
             throw new InvalidPasswordError("Incorrect password");
         }
 
+        const existingEmailUser = await UserRepository.findOneByEmail(newEmail);
+        if(existingEmailUser){
+            throw new UserExistsError("Email already taken");
+        }
         const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerification(existingUser.id, newEmail, emailCode.id);
 
         if(!updatedUser){
