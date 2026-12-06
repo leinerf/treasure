@@ -129,6 +129,26 @@ describe('User Model Tests', () => {
       const updatedEmailCode = await EmailVerificationRepository.updateById(emailCode.id, emailCode);
       await expect(User.createNewUser(username, email, updatedEmailCode.code, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
+    test('Fail the same with unregistered email and registered email with invalid code', async () => {
+      const unregisteredEmail = 'unregistered@example.com';
+      const registeredEmail = email;
+      const invalidCode = 'invalid-code';
+      
+      if(!emailCode?.code) {
+        throw new Error('Email verification code not available for creating new user');
+      }
+
+      // Unregistered email with invalid code should fail
+      await expect(User.createNewUser(username, unregisteredEmail, invalidCode, password)).rejects.toThrow(InvalidEmailVerificationError);
+      await expect(User.createNewUser(username, unregisteredEmail, invalidCode, password)).rejects.toThrow("Invalid Email Verification Code");
+
+      // Registering email with valid code
+      await User.createNewUser(username, email, emailCode.code, password);
+  
+      // Registered email with invalid code should fail
+      await expect(User.createNewUser(username, registeredEmail, invalidCode, password)).rejects.toThrow(InvalidEmailVerificationError);
+      await expect(User.createNewUser(username, registeredEmail, invalidCode, password)).rejects.toThrow("Invalid Email Verification Code");
+    });
     test('Fail to create new user with existing email', async () => {
       if(!emailCode?.code) {
         throw new Error('Email verification code not available for creating new user');
@@ -138,14 +158,8 @@ describe('User Model Tests', () => {
       checkUser(user, username, email);
       const { emailCode:newEmailCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(newEmailCode, email);
-      try {
-        await User.createNewUser("newName123", email, newEmailCode.code, password);
-      } catch (error) {
-        if(error instanceof Error) {
-          expect(error).toBeInstanceOf(UserExistsError);
-          expect(error.message).toBe("Email already taken");
-        }
-      }
+      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(UserExistsError);
+      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(new UserExistsError("Email already taken"));
     });
     test('Fail to create new user with short username', async () => {
       if(!emailCode?.code) {

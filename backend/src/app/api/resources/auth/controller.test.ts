@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import type { NextFunction, Request, Response } from "express";
+import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/user.js", () => ({
     default: { createPasswordResetCode: vi.fn(), createNewUser: vi.fn() }
@@ -230,7 +230,6 @@ describe("AuthController.register", () => {
             return { req, res };
         }
         const { res } = await validRegisterRequest();
-        // Implement the test for successful registration here
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "User registered successfully" }); 
     });
