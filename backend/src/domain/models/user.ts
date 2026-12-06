@@ -217,27 +217,39 @@ class User {
         return { user: updatedUser  }
     }
     
-    public static async updateEmail(newEmail: string, emailVerificationCode: string, jwt: string): Promise<{ user: UserEntity }> {
+    public static async updateEmail(newEmail: string, emailVerificationCode: string, password: string, jwt: string): Promise<{ user: UserEntity, oldEmail: string }> {
         const userId = User.jwtDecrypt(jwt);
         if(!userId){
             throw new InvalidJWTError("Invalid JWT");
+        }
+        if(!User.validateEmail(newEmail)){
+            throw new InvalidEmailError("Invalid email format");
+        }
+        const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, newEmail);
+        if(!emailCode) {
+            throw new EmailVerificationNotFoundError();
+        }
+        if(emailCode.expiresAt < new Date()){
+            throw new InvalidEmailVerificationError("Email verification code has expired. Request a new code.");
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
             throw new UserNotFoundError("User not found with id: " + userId);
         }
-
-        const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, newEmail);
-        if(!emailCode) {
-            throw new EmailVerificationNotFoundError();
+        if(!User.validatePassword(password)){
+            throw new InvalidPasswordError("Invalid password format");
         }
+        if(!User.validateHash(password, existingUser.password)){
+            throw new InvalidPasswordError("Incorrect password");
+        }
+
         const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerification(existingUser.id, newEmail, emailCode.id);
+
         if(!updatedUser){
             throw new UserError("Failed to update email for user with id: " + existingUser.id);
         }
-        existingUser.email = updatedUser.email;
-
-        return { user: existingUser }
+        
+        return { user: updatedUser, oldEmail: existingUser.email }
     }
 
     public static async deleteUser(jwt: string): Promise<{ user: UserEntity }> {
