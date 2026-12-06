@@ -116,7 +116,8 @@ describe('User Model Tests', () => {
     });
     test('Fail to create new user with invalid email verification code', async () => {
       const invalidCode = 'invalid-code';
-      await expect(User.createNewUser(username, email, invalidCode, password)).rejects.toThrow(EmailVerificationNotFoundError);
+      // creating new user with a non-existent email verification code should fail with vague message
+      await expect(User.createNewUser(username, email, invalidCode, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
     test('Fail to create new user with expired email verification code', async () => {
       if(!emailCode?.code) {
@@ -128,15 +129,16 @@ describe('User Model Tests', () => {
       const updatedEmailCode = await EmailVerificationRepository.updateById(emailCode.id, emailCode);
       await expect(User.createNewUser(username, email, updatedEmailCode.code, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
-    test('Fail to create new user with duplicate email', async () => {
+    test('Fail to create new user with existing email', async () => {
       if(!emailCode?.code) {
         throw new Error('Email verification code not available for creating new user');
       }
       
       const { user } = await User.createNewUser(username, email, emailCode.code, password);
       checkUser(user, username, email);
-
-      await expect(User.createNewUser(username, email, emailCode.code, password)).rejects.toThrow(UserExistsError);
+      const { emailCode:newEmailCode } = await User.createEmailVerificationCode(email);
+      checkEmailCode(newEmailCode, email);
+      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(UserExistsError);
     });
     test('Fail to create new user with short username', async () => {
       if(!emailCode?.code) {
@@ -768,7 +770,7 @@ describe('User Model Tests', () => {
       await User.createEmailVerificationCode(email);
       await expectNoLeak(
         User.createNewUser(username, email, '999999', password),
-        EmailVerificationNotFoundError, '999999', email, password
+        InvalidEmailVerificationError, '999999', email, password
       );
     });
     test('Invalid new password on update is not in the message', async () => {
