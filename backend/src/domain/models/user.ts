@@ -18,7 +18,6 @@ import { InvalidPasswordError } from "../errors/InvalidPasswordError.js";
 import { InvalidJWTError } from "../errors/InvalidJWTError.js";
 import { InvalidPasswordResetCodeError } from "../errors/InvalidPasswordResetCode.js";
 import { InvalidEmailVerificationError } from "../errors/InvalidEmailVerification.js";
-import { UserExistsError } from "../errors/UserExistsError.js";
 import { UserError } from "../errors/UserError.js";
 import { UserNotFoundError } from "../errors/UserNotFoundError.js";
 import { EmailVerificationNotFoundError } from "../errors/EmailVerificationNotFound.js";
@@ -28,6 +27,7 @@ import { InvalidRoleError } from "../errors/InvalidRoleError.js";
 import { InvalidOffsetOrLimitError } from "../errors/InvalidOffsetOrLimitError.js";
 import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
+import { UserExistsError } from "../errors/UserExistsError.js";
 
 class User {
     public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification }> {
@@ -59,23 +59,23 @@ class User {
             throw new InvalidPasswordError("Invalid password format");
         }
 
-        const existingUserWithEmail: UserEntity | null = await UserRepository.findOneByEmail(email);
-        if(existingUserWithEmail){
-            throw new UserExistsError("User with this email already exists");
+        const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, email);
+        if(!existingEmailCode){
+            throw new InvalidEmailVerificationError("Invalid Email Verification Code");
+        }
+
+        if(existingEmailCode.expiresAt < new Date()){
+            throw new InvalidEmailVerificationError("Email verification code has expired. Request a new verification code.");
         }
 
         const existingUserWithUsername: UserEntity | null = await UserRepository.findOneByUsername(username);            
         if(existingUserWithUsername){
-            throw new UserExistsError("User with this username already exists");
+            throw new UserExistsError("Username already taken");
         }
 
-        const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, email);
-        if(!existingEmailCode){
-            throw new EmailVerificationNotFoundError();
-        }
-        
-        if(existingEmailCode.expiresAt < new Date()){
-            throw new InvalidEmailVerificationError("Email verification code has expired. Request a new verification code.");
+        const existingUserWithEmail: UserEntity | null = await UserRepository.findOneByEmail(email);
+        if(existingUserWithEmail){
+            throw new UserExistsError("Email already taken");
         }
         
         const hashedPassword = User.hash(password);
@@ -85,7 +85,7 @@ class User {
         await UserRepository.saveUserAndDeleteEmailVerification({ username, email, password: hashedPassword, role: Role.User }, existingEmailCode.id);
         const newUser: UserEntity | null = await UserRepository.findOneByUsernameAndEmail(username, email);
         if(!newUser){
-            throw new UserNotFoundError("Failed to retrieve the newly created user with username and email.")
+            throw new UserError("Failed to retrieve the newly created user with username and email.")
         }
         return { user: newUser }
     }

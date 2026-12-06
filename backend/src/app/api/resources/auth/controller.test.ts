@@ -2,7 +2,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/user.js", () => ({
-    default: { createPasswordResetCode: vi.fn() }
+    default: { createPasswordResetCode: vi.fn(), createNewUser: vi.fn() }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
     default: { sendPasswordResetEmail: vi.fn() }
@@ -18,6 +18,8 @@ import LoggingService from "../../../../domain/services/loggingService.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
 import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
+import { Role } from "../../../../domain/models/entity/User.js";
+
 
 const createPasswordResetCode = vi.mocked(User.createPasswordResetCode);
 const sendPasswordResetEmail = vi.mocked(EmailService.sendPasswordResetEmail);
@@ -197,5 +199,38 @@ describe("AuthController.createPasswordReset", () => {
 
             expect(res.status).not.toHaveBeenCalledWith(500);
         });
+    });
+});
+
+describe("AuthController.register", () => {
+    function mockRegisterRequest(username: string, email: string, emailVerificationCode: string, password: string) {
+        return { body: { username, email, emailVerificationCode, password } } as Request;
+    }
+
+    function mockRegisterResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+    const createNewUser = vi.mocked(User.createNewUser);
+
+    test("Successful registration returns the new user", async () => {
+        async function validRegisterRequest() {
+            const req = mockRegisterRequest(
+                "testuser",
+                "test@example.com",
+                "verificationCode123",
+                "password123"
+            );
+            const res = mockRegisterResponse();
+            createNewUser.mockResolvedValueOnce({ user: { id: "userId123", username: "testuser", email: "test@example.com", password: "password123", role: Role.User } }  as never); 
+            await AuthController.register(req, res);
+            return { req, res };
+        }
+        const { res } = await validRegisterRequest();
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "User registered successfully" }); 
     });
 });
