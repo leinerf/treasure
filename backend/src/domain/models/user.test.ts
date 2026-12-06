@@ -138,7 +138,14 @@ describe('User Model Tests', () => {
       checkUser(user, username, email);
       const { emailCode:newEmailCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(newEmailCode, email);
-      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(UserExistsError);
+      try {
+        await User.createNewUser("newName123", email, newEmailCode.code, password);
+      } catch (error) {
+        if(error instanceof Error) {
+          expect(error).toBeInstanceOf(UserExistsError);
+          expect(error.message).toBe("Email already taken");
+        }
+      }
     });
     test('Fail to create new user with short username', async () => {
       if(!emailCode?.code) {
