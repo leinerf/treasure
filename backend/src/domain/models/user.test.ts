@@ -22,6 +22,7 @@ import { PasswordResetCodeNotFoundError } from '../errors/PasswordResetCodeNotFo
 import { InvalidPasswordResetCodeError } from '../errors/InvalidPasswordResetCode.js';
 import { InvalidOffsetOrLimitError } from '../errors/InvalidOffsetOrLimitError.js';
 import { InvalidQueryError } from '../errors/InvalidQueryError.js';
+import { InvalidCredentialsError } from '../errors/InvalidCredentialsError.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -217,7 +218,17 @@ describe('User Model Tests', () => {
       checkUser(user, username, email);
     });
     test('Fail to get jwt with invalid username and password', async () => {
-      await expect(User.createUserAuthentication('invalidUsername', 'invalidPassword')).rejects.toThrow(UserNotFoundError);
+      await expect(User.createUserAuthentication('invalidUsername', 'invalidPassword')).rejects.toThrow(InvalidCredentialsError);
+    });
+    test('Fail to get jwt with valid username and wrong password', async () => {
+      await expect(User.createUserAuthentication(username, 'WrongPass!123')).rejects.toThrow(InvalidCredentialsError);
+    });
+    test('Unknown username and wrong password fail the same way', async () => {
+      const unknownUser = await User.createUserAuthentication('ghostuser', password).catch((e: unknown) => e);
+      const wrongPassword = await User.createUserAuthentication(username, 'WrongPass!123').catch((e: unknown) => e);
+      expect(unknownUser).toBeInstanceOf(InvalidCredentialsError);
+      expect(wrongPassword).toBeInstanceOf(InvalidCredentialsError);
+      expect((unknownUser as Error).message).toBe((wrongPassword as Error).message);
     });
     test('Fail to get user with invalid JWT', async () => {
       await expect(User.getUser('invalidJWT')).rejects.toThrow(InvalidJWTError);
@@ -769,11 +780,11 @@ describe('User Model Tests', () => {
       await expectNoLeak(User.updatePassword('WrongOld!123', 'NewPassword!123', jwt), InvalidPasswordError, 'WrongOld!123', 'NewPassword!123');
     });
     test('Unknown username at login is not in the message', async () => {
-      await expectNoLeak(User.createUserAuthentication('ghostuser', password), UserNotFoundError, 'ghostuser', password);
+      await expectNoLeak(User.createUserAuthentication('ghostuser', password), InvalidCredentialsError, 'ghostuser', password);
     });
     test('Wrong password at login is not in the message', async () => {
       await createTestUser();
-      await expectNoLeak(User.createUserAuthentication(username, 'WrongPass!123'), InvalidPasswordError, 'WrongPass!123', username);
+      await expectNoLeak(User.createUserAuthentication(username, 'WrongPass!123'), InvalidCredentialsError, 'WrongPass!123', username);
     });
     test('Unknown email on password reset request is not in the message', async () => {
       await expectNoLeak(User.createPasswordResetCode('ghost@example.com'), UserNotFoundError, 'ghost@example.com');
