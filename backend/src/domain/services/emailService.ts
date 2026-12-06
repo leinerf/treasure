@@ -21,6 +21,13 @@ class EmailService {
         const body = `You can reset your password using the following code: ${code}`;
         await EmailService.sendEmail(to, subject, body);
     }
+
+    public static async sendEmailChangeNotification(oldEmail: string, newEmail: string) {
+        const subject = "Email Change Notification";
+        const body = `Your email has been changed from ${oldEmail} to ${newEmail}`;
+        await EmailService.sendEmail(oldEmail, subject, body);
+        await EmailService.sendEmail(newEmail, subject, body);
+    }
 }
 
 export default EmailService;

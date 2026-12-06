@@ -343,7 +343,7 @@ describe('User Model Tests', () => {
       const newEmail = 'newemail@example.com';
       const { emailCode } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      const { user } = await User.updateEmail(newEmail, emailCode.code, jwt);
+      const { user } = await User.updateEmail(newEmail, emailCode.code, password, jwt);
       checkUser(user, username, newEmail);
       
     });
@@ -352,14 +352,64 @@ describe('User Model Tests', () => {
       expect(jwt).toBeDefined();
 
       const newEmail = 'newemail@example.com';
-      await expect(User.updateEmail(newEmail, '', jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+      await expect(User.updateEmail(newEmail, '', password, jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+      
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
     });
     test('Fail to update email with invalid email verification code', async () => {
       const { jwt } = await User.createUserAuthentication(username, password);
       expect(jwt).toBeDefined();
       
       const newEmail = 'newemail@example.com';
-      await expect(User.updateEmail(newEmail, 'invalidcode', jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+      await expect(User.updateEmail(newEmail, 'invalidcode', password, jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
+    });
+    test('Fail to update email with invalid email format', async () => {
+      const { jwt } = await User.createUserAuthentication(username, password);
+      expect(jwt).toBeDefined();
+
+      const { emailCode } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email);
+      const newEmail = 'invalidemail';
+      await expect(User.updateEmail(newEmail, emailCode.code, password, jwt)).rejects.toThrow(InvalidEmailError);
+
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
+    });
+    test('Fail to update email with expired email verification code', async () => {
+      const { jwt } = await User.createUserAuthentication(username, password);
+      expect(jwt).toBeDefined();
+      const newEmail = 'newemail@example.com';
+      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      checkEmailCode(emailCode, newEmail);
+      // Manually expire the email code
+      emailCode.expiresAt = new Date(Date.now() - 1000);
+      await EmailVerificationRepository.updateById(emailCode.id, emailCode);
+      await expect(User.updateEmail(newEmail, emailCode.code, password, jwt)).rejects.toThrow(InvalidEmailVerificationError);
+      
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
+    });
+    test('Fail to update email with incorrect password', async () => {
+      const { jwt } = await User.createUserAuthentication(username, password);
+      expect(jwt).toBeDefined();
+
+      const newEmail = 'newemail@example.com';
+      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      checkEmailCode(emailCode, newEmail);
+      await expect(User.updateEmail(newEmail, emailCode.code, 'wrongPassword', jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updateEmail(newEmail, emailCode.code, '', jwt)).rejects.toThrow(InvalidPasswordError);
+
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
     });
   });
   describe('Update Password', () => {

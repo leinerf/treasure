@@ -7,6 +7,7 @@ import { InvalidOffsetOrLimitError } from "../../../../domain/errors/InvalidOffs
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { FileService } from "../../../../domain/services/fileService.js";
 import { config } from "../../../../config.js";
+import EmailService from "../../../../domain/services/emailService.js";
 
 class UserController {
     public static async getUser(req: Request, res: Response): Promise<Response> {
@@ -39,10 +40,20 @@ class UserController {
     
     public static async updateEmail(req: Request, res: Response): Promise<Response> {
         const jwt = req.cookies.jwt;
-        const { newEmail, emailVerificationCode } = req.body;
-        const { user } = await User.updateEmail(newEmail, emailVerificationCode, jwt);
-        
+        const { newEmail, emailVerificationCode, password } = req.body;
+        const { user, oldEmail } = await User.updateEmail(newEmail, emailVerificationCode, password, jwt);
         LoggingService.info(`Email updated successfully for user with id: ${user.id}`);
+        try {
+            await EmailService.sendEmailChangeNotification(oldEmail, newEmail);
+        } catch (error) {
+            if(error instanceof Error){
+                LoggingService.error(`Failed to send email change notification: ${error.message}`);
+            }    
+            else {
+                LoggingService.error(`Failed to send email change notification: Unknown error`);
+            }
+        }
+        // <TODO: AUTH-11 revoke existing refresh tokens for the user after email change>
         return res.status(200).json({ user: UserController.filterUser(user), message: "Email updated successfully" });
     }
 
