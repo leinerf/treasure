@@ -2,6 +2,8 @@ import { type Request, type Response } from "express";
 import User from "../../../../domain/models/user.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
+import { InvalidEntryError } from "../../../../domain/errors/InvalidEntryError.js";
+import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
@@ -34,10 +36,20 @@ class AuthController {
 
     public static async createPasswordReset(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
-        const { passwordResetCode } = await User.createPasswordResetCode(email);
-        await EmailService.sendPasswordResetEmail(email, passwordResetCode.code);
-        
-        return res.status(200).json({ message: "Password reset code created successfully" });
+        try {
+            const { passwordResetCode } = await User.createPasswordResetCode(email);
+            await EmailService.sendPasswordResetEmail(email, passwordResetCode.code);
+        } catch (error) {
+            if(!(error instanceof UserNotFoundError) && !(error instanceof InvalidEntryError)){
+                if(error instanceof Error){
+                    LoggingService.error(`Failed to create password reset code. Error: ${error.message}`);
+                } else {
+                    LoggingService.error(`Failed to create password reset code. Error: ${error}`);
+                }
+            }
+        }
+                
+        return res.status(200).json({ message: "If email exists, a password reset email has been sent" });
     }
 
     public static async resetPassword(req: Request, res: Response): Promise<Response> {
