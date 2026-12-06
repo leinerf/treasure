@@ -411,6 +411,34 @@ describe('User Model Tests', () => {
       const { user } = await User.getUser(jwt);
       checkUser(user, username, email);
     });
+    test('Fail to update email with email already taken', async () => {
+      const { jwt } = await User.createUserAuthentication(username, password);
+      expect(jwt).toBeDefined();
+
+      const newEmail = 'newemail@example.com';
+      const newUsername = 'newUsername';
+      const newPassword = 'newPassword!123';
+      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      checkEmailCode(emailCode, newEmail);
+      const { user: newUser } = await User.createNewUser(newUsername, newEmail, emailCode.code, newPassword);
+      checkUser(newUser, newUsername, newEmail);
+
+      //Create emailCode for updating email
+      const { emailCode: anotherEmailCode } = await User.createEmailVerificationCode(newEmail);
+      checkEmailCode(anotherEmailCode, newEmail);
+      
+      await expect(User.updateEmail(newEmail, anotherEmailCode.code, password, jwt)).rejects.toThrow(UserExistsError);
+      await expect(User.updateEmail(newEmail, anotherEmailCode.code, password, jwt)).rejects.toThrow(new UserExistsError("Email already taken"));
+      // check that email is not updated
+      const { user } = await User.getUser(jwt);
+      checkUser(user, username, email);
+
+      // Authenticate as the new user to verify their email and username remain correct
+      const { jwt:newJwt } = await User.createUserAuthentication(newUsername, newPassword);
+      expect(newJwt).toBeDefined();
+      const { user: otherUser } = await User.getUser(newJwt);
+      checkUser(otherUser, newUsername, newEmail);
+    });
   });
   describe('Update Password', () => {
     beforeEach(async () => {
