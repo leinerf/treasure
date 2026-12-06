@@ -27,6 +27,7 @@ import { PhotoMetadataNotFoundError } from "../errors/PhotoMetadataNotFoundError
 import { InvalidRoleError } from "../errors/InvalidRoleError.js";
 import { InvalidOffsetOrLimitError } from "../errors/InvalidOffsetOrLimitError.js";
 import { InvalidQueryError } from "../errors/InvalidQueryError.js";
+import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
 
 class User {
     public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification }> {
@@ -300,11 +301,11 @@ class User {
     public static async createUserAuthentication(username: string, password: string): Promise<{ jwt: string }> {
         const existingUser: UserEntity | null = await UserRepository.findOneByUsername(username);
         if(!existingUser){
-            throw new UserNotFoundError("User does not exist with username");
+            throw new InvalidCredentialsError();
         }
 
         if(!User.validateHash(password, existingUser.password)){
-            throw new InvalidPasswordError("Invalid password");
+            throw new InvalidCredentialsError();
         }
         const jwt = User.jwtEncrypt(existingUser.id.toString());
         if(!jwt){
