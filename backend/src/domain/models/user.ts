@@ -229,7 +229,7 @@ class User {
 
         const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, newEmail);
         if(!emailCode) {
-            throw new EmailVerificationNotFoundError();
+            throw new EmailVerificationNotFoundError("Email verification not found for the provided code and email");
         }
         const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerification(existingUser.id, newEmail, emailCode.id);
         if(!updatedUser){
