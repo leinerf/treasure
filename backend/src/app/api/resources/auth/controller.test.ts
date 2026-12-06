@@ -1,0 +1,201 @@
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import type { Request, Response } from "express";
+
+vi.mock("../../../../domain/models/user.js", () => ({
+    default: { createPasswordResetCode: vi.fn() }
+}));
+vi.mock("../../../../domain/services/emailService.js", () => ({
+    default: { sendPasswordResetEmail: vi.fn() }
+}));
+vi.mock("../../../../domain/services/loggingService.js", () => ({
+    default: { error: vi.fn(), info: vi.fn(), debug: vi.fn() }
+}));
+
+import AuthController from "./controller.js";
+import User from "../../../../domain/models/user.js";
+import EmailService from "../../../../domain/services/emailService.js";
+import LoggingService from "../../../../domain/services/loggingService.js";
+import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
+import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
+import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
+
+const createPasswordResetCode = vi.mocked(User.createPasswordResetCode);
+const sendPasswordResetEmail = vi.mocked(EmailService.sendPasswordResetEmail);
+const logError = vi.mocked(LoggingService.error);
+
+const UNIFORM_BODY = { message: "If email exists, a password reset email has been sent" };
+
+function mockRequest(email: unknown): Request {
+    return { body: { email } } as Request;
+}
+
+function mockResponse() {
+    const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis()
+    };
+    return res as typeof res & Response;
+}
+
+function knownEmail(code = "123456") {
+    createPasswordResetCode.mockResolvedValueOnce({ passwordResetCode: { code } } as never);
+}
+
+async function callCreatePasswordReset(email: unknown) {
+    const res = mockResponse();
+    await AuthController.createPasswordReset(mockRequest(email), res);
+    return res;
+}
+
+describe("AuthController.createPasswordReset", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    describe("Responds the same whether or not the email is registered", () => {
+        test("Known email gets 200 with the uniform message", async () => {
+            knownEmail();
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Unknown email gets 200 with the uniform message", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new UserNotFoundError("User not found with given email."));
+
+            const res = await callCreatePasswordReset("unknown@example.com");
+
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Malformed email gets 200 with the uniform message", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new InvalidEmailError("Invalid email"));
+
+            const res = await callCreatePasswordReset("not-an-email");
+
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Known, unknown and malformed emails produce identical responses", async () => {
+            knownEmail();
+            const known = await callCreatePasswordReset("known@example.com");
+
+            createPasswordResetCode.mockRejectedValueOnce(new UserNotFoundError("User not found with given email."));
+            const unknown = await callCreatePasswordReset("unknown@example.com");
+
+            createPasswordResetCode.mockRejectedValueOnce(new InvalidEmailError("Invalid email"));
+            const malformed = await callCreatePasswordReset("not-an-email");
+
+            for (const res of [unknown, malformed]) {
+                expect(res.status.mock.calls).toEqual(known.status.mock.calls);
+                expect(res.json.mock.calls).toEqual(known.json.mock.calls);
+            }
+        });
+    });
+
+    describe("Sends the reset email only to registered emails", () => {
+        test("Known email is sent the reset code", async () => {
+            knownEmail("654321");
+
+            await callCreatePasswordReset("known@example.com");
+
+            expect(sendPasswordResetEmail).toHaveBeenCalledOnce();
+            expect(sendPasswordResetEmail).toHaveBeenCalledWith("known@example.com", "654321");
+        });
+
+        test("Unknown email is not sent anything", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new UserNotFoundError("User not found with given email."));
+
+            await callCreatePasswordReset("unknown@example.com");
+
+            expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+        });
+
+        test("Malformed email is not sent anything", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new InvalidEmailError("Invalid email"));
+
+            await callCreatePasswordReset("not-an-email");
+
+            expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Logs internal errors only", () => {
+        test("Successful request logs nothing", async () => {
+            knownEmail();
+
+            await callCreatePasswordReset("known@example.com");
+
+            expect(logError).not.toHaveBeenCalled();
+        });
+
+        test("Unknown email is not logged", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new UserNotFoundError("User not found with given email."));
+
+            await callCreatePasswordReset("unknown@example.com");
+
+            expect(logError).not.toHaveBeenCalled();
+        });
+
+        test("Malformed email is not logged", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new InvalidEmailError("Invalid email"));
+
+            await callCreatePasswordReset("not-an-email");
+
+            expect(logError).not.toHaveBeenCalled();
+        });
+
+        test("Database failure is logged and still returns the uniform response", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new Error("connection refused"));
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(logError).toHaveBeenCalledOnce();
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Failing to save the reset code is logged and still returns the uniform response", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new PasswordResetCodeNotFoundError("Failed to save password reset code"));
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(logError).toHaveBeenCalledOnce();
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Email send failure is logged and still returns the uniform response", async () => {
+            knownEmail();
+            sendPasswordResetEmail.mockRejectedValueOnce(new Error("SMTP unavailable"));
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(logError).toHaveBeenCalledOnce();
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Non-Error throw is logged and still returns the uniform response", async () => {
+            createPasswordResetCode.mockRejectedValueOnce("unexpected");
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(logError).toHaveBeenCalledOnce();
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(UNIFORM_BODY);
+        });
+
+        test("Never responds with 500", async () => {
+            createPasswordResetCode.mockRejectedValueOnce(new Error("connection refused"));
+
+            const res = await callCreatePasswordReset("known@example.com");
+
+            expect(res.status).not.toHaveBeenCalledWith(500);
+        });
+    });
+});
