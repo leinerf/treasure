@@ -2,7 +2,12 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/user.js", () => ({
-    default: { createPasswordResetCode: vi.fn(), createNewUser: vi.fn(), createEmailVerificationCode: vi.fn() }
+    default: { 
+        createPasswordResetCode: vi.fn(), 
+        createNewUser: vi.fn(), 
+        createEmailVerificationCode: vi.fn(),
+        resetPassword: vi.fn()
+    }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
     default: { sendPasswordResetEmail: vi.fn(), sendVerificationEmail: vi.fn() }
@@ -15,6 +20,7 @@ import AuthController from "./controller.js";
 import User from "../../../../domain/models/user.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
+import {TokenService } from "../../../../domain/services/TokenService.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
 import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
@@ -40,8 +46,9 @@ function mockResponse() {
     return res as typeof res & Response;
 }
 
-function knownEmail(code = "123456") {
-    createPasswordResetCode.mockResolvedValueOnce({ passwordResetCode: { code }} as never);
+function knownEmail(code = TokenService.generateRandomToken()) {
+    const hashedCode = TokenService.hashToken(code);
+    createPasswordResetCode.mockResolvedValueOnce({ passwordResetCode: { hashedCode }, code: code} as never);
 }
 
 async function callCreatePasswordReset(email: unknown) {
@@ -276,5 +283,36 @@ describe("AuthController.createVerificationEmail", () => {
         expect(sendVerificationEmail).toHaveBeenCalledWith("test@example.com", "verificationCode123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Verification email sent" });
+    });
+});
+
+describe("AuthController.resetPassword", () => {
+    function mockResetPasswordRequest(newPassword: string, code: string) {
+        return { body: { newPassword, code } } as Request;
+    }
+
+    function mockResetPasswordResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+
+    const resetPasswordMock = vi.mocked(User.resetPassword);
+    const logInfoMock = vi.mocked(LoggingService.info);
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    test("Returns 200 if password reset succeeds", async () => {
+        const req = mockResetPasswordRequest("newPassword123", "resetCode123");
+        const res = mockResetPasswordResponse();
+        resetPasswordMock.mockResolvedValueOnce({ user: { id: "userId123" } } as never);
+        await AuthController.resetPassword(req, res);
+        expect(resetPasswordMock).toHaveBeenCalledWith("newPassword123", "resetCode123")
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Password reset successfully" });
+        expect(logInfoMock).toHaveBeenCalledWith(`Password reset successfully for user with id: userId123`);
     });
 });

@@ -22,7 +22,7 @@ const resource = {
             controller: AuthController.createPasswordReset,
         },
         {
-            path: "/reset-password/:id",
+            path: "/reset-password",
             method: "post",
             controller: AuthController.resetPassword,
         },
