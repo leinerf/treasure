@@ -23,6 +23,7 @@ import { InvalidPasswordResetCodeError } from '../errors/InvalidPasswordResetCod
 import { InvalidOffsetOrLimitError } from '../errors/InvalidOffsetOrLimitError.js';
 import { InvalidQueryError } from '../errors/InvalidQueryError.js';
 import { InvalidCredentialsError } from '../errors/InvalidCredentialsError.js';
+import { TokenService } from '../services/TokenService.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -76,6 +77,19 @@ describe('User Model Tests', () => {
       const { emailCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
     });
+    test('email verification code should be returned along with the code', async () => {
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email);
+      expect(code).toBeDefined();
+      expect(typeof code).toBe('string');
+    });
+    test('email verification code should be hashed', async () => {
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email);
+      expect(emailCode.code).not.toBe(code);
+      const hashedCode = TokenService.createHmacToken(code);
+      expect(TokenService.timingSafeEqual(emailCode.code, hashedCode)).toBe(true);
+    });
     test('Create new email verification code for existing email', async () => {
       const { emailCode: firstEmailCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(firstEmailCode, email);
@@ -93,25 +107,27 @@ describe('User Model Tests', () => {
 
   describe('Create New User Tests', () => {
     let emailCode: EmailVerification | null = null;
+    let code: string | null = null;
     beforeEach(async () => {
       // Clean up any existing users and email verification codes before each test
       await cleanUpTestDB();
-      const { emailCode: newEmailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode: newEmailCode, code: newCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(newEmailCode, email);
       if(!newEmailCode?.code) {
         throw new Error('Email verification code not created in beforeEach');
       }
       emailCode = newEmailCode;
+      code = newCode;
     });
     afterEach(async () => {
       // Clean up any existing users and email verification codes after each test
       await cleanUpTestDB();
     });
     test('Create new user', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not available for creating new user');
       }
-      const { user } = await User.createNewUser(username, email, emailCode.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
     });
     test('Fail to create new user with invalid email verification code', async () => {
@@ -120,21 +136,21 @@ describe('User Model Tests', () => {
       await expect(User.createNewUser(username, email, invalidCode, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
     test('Fail to create new user with expired email verification code', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not available for creating new user');
       }
 
       // Manually expire the email verification code
       emailCode.expiresAt = new Date(Date.now() - 1000);
       const updatedEmailCode = await EmailVerificationRepository.updateById(emailCode.id, emailCode);
-      await expect(User.createNewUser(username, email, updatedEmailCode.code, password)).rejects.toThrow(InvalidEmailVerificationError);
+      await expect(User.createNewUser(username, email, code, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
     test('Fail the same with unregistered email and registered email with invalid code', async () => {
       const unregisteredEmail = 'unregistered@example.com';
       const registeredEmail = email;
       const invalidCode = 'invalid-code';
       
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not available for creating new user');
       }
 
@@ -143,87 +159,87 @@ describe('User Model Tests', () => {
       await expect(User.createNewUser(username, unregisteredEmail, invalidCode, password)).rejects.toThrow("Invalid Email Verification Code");
 
       // Registering email with valid code
-      await User.createNewUser(username, email, emailCode.code, password);
+      await User.createNewUser(username, email, code, password);
   
       // Registered email with invalid code should fail
       await expect(User.createNewUser(username, registeredEmail, invalidCode, password)).rejects.toThrow(InvalidEmailVerificationError);
       await expect(User.createNewUser(username, registeredEmail, invalidCode, password)).rejects.toThrow("Invalid Email Verification Code");
     });
     test('Fail to create new user with existing email', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not available for creating new user');
       }
       
-      const { user } = await User.createNewUser(username, email, emailCode.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
-      const { emailCode:newEmailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode:newEmailCode, code:newCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(newEmailCode, email);
-      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(UserExistsError);
-      await expect(User.createNewUser("newName123", email, newEmailCode.code, password)).rejects.toThrow(new UserExistsError("Email already taken"));
+      await expect(User.createNewUser("newName123", email, newCode, password)).rejects.toThrow(UserExistsError);
+      await expect(User.createNewUser("newName123", email, newCode, password)).rejects.toThrow(new UserExistsError("Email already taken"));
     });
     test('Fail to create new user with short username', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser('a', email, emailCode?.code, password)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.createNewUser('a', email, code, password)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to create new user with numbers only username', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser('123456', email, emailCode?.code, password)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.createNewUser('123456', email, code, password)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to create new user with long username', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser('a'.repeat(256), email, emailCode?.code, password)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.createNewUser('a'.repeat(256), email, code, password)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to create new user with empty username', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser('', email, emailCode?.code, password)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.createNewUser('', email, code, password)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to create new user with existing username', async () => {
-      if(!emailCode?.code) {
+      if(!emailCode?.code || !code) {
         throw new Error('Email verification code not created');
       }
       
-      const { user } = await User.createNewUser(username, email, emailCode?.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
       
-      const { emailCode:newEmailCode } = await User.createEmailVerificationCode("secondEmail@example.com");
+      const { emailCode:newEmailCode, code: newCode } = await User.createEmailVerificationCode("secondEmail@example.com");
       checkEmailCode(newEmailCode, "secondEmail@example.com");
 
-      if(!newEmailCode?.code) {
+      if(!newCode) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser(username, newEmailCode.email, newEmailCode.code, password)).rejects.toThrow(UserExistsError);
+      await expect(User.createNewUser(username, newEmailCode.email, newCode, password)).rejects.toThrow(UserExistsError);
     });
     test('Fail to create new user with invalid email', async () => {
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
 
-      if(!emailCode?.code) {
+      if(!code) {
         throw new Error('Email verification code not created');
       }
 
-      await expect(User.createNewUser(username, 'invalidEmail', emailCode?.code, password)).rejects.toThrow(InvalidEmailError);
+      await expect(User.createNewUser(username, 'invalidEmail', code, password)).rejects.toThrow(InvalidEmailError);
     });
   });
   describe('Get User Authentication', () => {
     beforeEach(async () => {
       // Clean up any existing users and email verification codes before each test
       await cleanUpTestDB();
-      const { emailCode: newEmailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode: newEmailCode, code: newCode } = await User.createEmailVerificationCode(email);
       checkEmailCode(newEmailCode, email);
-      const { user } = await User.createNewUser(username, email, newEmailCode.code, password);
+      const { user } = await User.createNewUser(username, email, newCode, password);
       checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -262,9 +278,12 @@ describe('User Model Tests', () => {
     beforeEach(async () => {
       // Clean up any existing test data before each test
       await cleanUpTestDB();
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
-      const { user } = await User.createNewUser(username, email, emailCode?.code, password);
+      if(!code) {
+        throw new Error('Email verification code not created');
+      }
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -327,9 +346,9 @@ describe('User Model Tests', () => {
     beforeEach(async () => {
       // Clean up any existing test data before each test
       await cleanUpTestDB();
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
-      const { user } = await User.createNewUser(username, email, emailCode?.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email)
     });
     afterEach(async () => {
@@ -341,9 +360,9 @@ describe('User Model Tests', () => {
       expect(jwt).toBeDefined();
       
       const newEmail = 'newemail@example.com';
-      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      const { user } = await User.updateEmail(newEmail, emailCode.code, password, jwt);
+      const { user } = await User.updateEmail(newEmail, code, password, jwt);
       checkUser(user, username, newEmail);
       
     });
@@ -373,10 +392,10 @@ describe('User Model Tests', () => {
       const { jwt } = await User.createUserAuthentication(username, password);
       expect(jwt).toBeDefined();
 
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
       const newEmail = 'invalidemail';
-      await expect(User.updateEmail(newEmail, emailCode.code, password, jwt)).rejects.toThrow(InvalidEmailError);
+      await expect(User.updateEmail(newEmail, code, password, jwt)).rejects.toThrow(InvalidEmailError);
 
       // check that email is not updated
       const { user } = await User.getUser(jwt);
@@ -386,12 +405,12 @@ describe('User Model Tests', () => {
       const { jwt } = await User.createUserAuthentication(username, password);
       expect(jwt).toBeDefined();
       const newEmail = 'newemail@example.com';
-      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
       // Manually expire the email code
       emailCode.expiresAt = new Date(Date.now() - 1000);
       await EmailVerificationRepository.updateById(emailCode.id, emailCode);
-      await expect(User.updateEmail(newEmail, emailCode.code, password, jwt)).rejects.toThrow(InvalidEmailVerificationError);
+      await expect(User.updateEmail(newEmail, code, password, jwt)).rejects.toThrow(InvalidEmailVerificationError);
       
       // check that email is not updated
       const { user } = await User.getUser(jwt);
@@ -402,10 +421,10 @@ describe('User Model Tests', () => {
       expect(jwt).toBeDefined();
 
       const newEmail = 'newemail@example.com';
-      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      await expect(User.updateEmail(newEmail, emailCode.code, 'wrongPassword', jwt)).rejects.toThrow(InvalidPasswordError);
-      await expect(User.updateEmail(newEmail, emailCode.code, '', jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updateEmail(newEmail, code, 'wrongPassword', jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updateEmail(newEmail, code, '', jwt)).rejects.toThrow(InvalidPasswordError);
 
       // check that email is not updated
       const { user } = await User.getUser(jwt);
@@ -418,17 +437,17 @@ describe('User Model Tests', () => {
       const newEmail = 'newemail@example.com';
       const newUsername = 'newUsername';
       const newPassword = 'newPassword!123';
-      const { emailCode } = await User.createEmailVerificationCode(newEmail);
+      const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      const { user: newUser } = await User.createNewUser(newUsername, newEmail, emailCode.code, newPassword);
+      const { user: newUser } = await User.createNewUser(newUsername, newEmail, code, newPassword);
       checkUser(newUser, newUsername, newEmail);
 
       //Create emailCode for updating email
-      const { emailCode: anotherEmailCode } = await User.createEmailVerificationCode(newEmail);
+      const { emailCode: anotherEmailCode, code: anotherCode } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(anotherEmailCode, newEmail);
       
-      await expect(User.updateEmail(newEmail, anotherEmailCode.code, password, jwt)).rejects.toThrow(UserExistsError);
-      await expect(User.updateEmail(newEmail, anotherEmailCode.code, password, jwt)).rejects.toThrow(new UserExistsError("Email already taken"));
+      await expect(User.updateEmail(newEmail, anotherCode, password, jwt)).rejects.toThrow(UserExistsError);
+      await expect(User.updateEmail(newEmail, anotherCode, password, jwt)).rejects.toThrow(new UserExistsError("Email already taken"));
       // check that email is not updated
       const { user } = await User.getUser(jwt);
       checkUser(user, username, email);
@@ -442,9 +461,9 @@ describe('User Model Tests', () => {
   });
   describe('Update Password', () => {
     beforeEach(async () => {
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
-      const { user } = await User.createNewUser(username, email, emailCode?.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -512,9 +531,9 @@ describe('User Model Tests', () => {
     beforeEach(async () => {
       // Any setup needed before each test in this describe block
       await cleanUpTestDB()
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       await checkEmailCode(emailCode, email);
-      const { user } = await User.createNewUser(username, email, emailCode.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       await checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -542,9 +561,9 @@ describe('User Model Tests', () => {
     let passwordResetCode: PasswordReset;
     beforeEach(async () => {
       await cleanUpTestDB();
-      const { emailCode } = await User.createEmailVerificationCode(email);
-      checkEmailCode(emailCode, email);
-      const { user: newUser } = await User.createNewUser(username, email, emailCode.code, password);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email); // code is now used in createNewUser
+      const { user: newUser } = await User.createNewUser(username, email, code, password);
       checkUser(newUser, username, email);
       const { passwordResetCode: prc } = await User.createPasswordResetCode(email);
       checkPasswordResetCode(prc, email);
@@ -594,10 +613,10 @@ describe('User Model Tests', () => {
     beforeEach(async () => {
       await cleanUpTestDB();
       
-      const { emailCode } = await User.createEmailVerificationCode(email);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
 
-      const { user } = await User.createNewUser(username, email, emailCode.code, password);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -632,8 +651,9 @@ describe('User Model Tests', () => {
     beforeEach(async () => {
       await cleanUpTestDB();
 
-      const { emailCode } = await User.createEmailVerificationCode(email);
-      const { user } = await User.createNewUser(username, email, emailCode.code, password);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email);
+      const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
     });
     afterEach(async () => {
@@ -688,8 +708,9 @@ describe('User Model Tests', () => {
     let regularUserId: string;
 
     const createUser = async (name: string, mail: string) => {
-      const { emailCode } = await User.createEmailVerificationCode(mail);
-      const { user } = await User.createNewUser(name, mail, emailCode.code, password);
+      const { emailCode, code } = await User.createEmailVerificationCode(mail);
+      checkEmailCode(emailCode, mail);
+      const { user } = await User.createNewUser(name, mail, code, password);
       return user;
     };
 
@@ -837,8 +858,9 @@ describe('User Model Tests', () => {
     };
 
     const createTestUser = async () => {
-      const { emailCode } = await User.createEmailVerificationCode(email);
-      await User.createNewUser(username, email, emailCode.code, password);
+      const { emailCode, code } = await User.createEmailVerificationCode(email);
+      checkEmailCode(emailCode, email);
+      await User.createNewUser(username, email, code, password);
       const { jwt } = await User.createUserAuthentication(username, password);
       return jwt;
     };

@@ -8,10 +8,10 @@ import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.j
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
-        const { emailCode } = await User.createEmailVerificationCode(email);
-        await EmailService.sendVerificationEmail(email, emailCode.code);  
+        const { code } = await User.createEmailVerificationCode(email);
+        await EmailService.sendVerificationEmail(email, code);  
         
-        return res.status(200).json({ message: "Verification email sent successfully" });
+        return res.status(200).json({ message: "Verification email sent" });
     }
 
     public static async register(req: Request, res: Response): Promise<Response> {
