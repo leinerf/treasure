@@ -59,6 +59,9 @@ if(!process.env.BUCKET_NAME) {
 if(!process.env.AWS_REGION) {
     throw new Error('AWS_REGION is not defined');
 }
+if(!process.env.VERIFICATION_CODE_SECRET) {
+    throw new Error('VERIFICATION_CODE_SECRET is not defined');
+}
 
 export const config = {
     env: process.env.NODE_ENV as string,
@@ -79,4 +82,5 @@ export const config = {
     aws_secret_access_key: process.env.SECRET_ACCESS_KEY as string,
     aws_s3_bucket_name: process.env.BUCKET_NAME as string,
     aws_s3_region: process.env.AWS_REGION as string,
+    verification_code_secret: process.env.VERIFICATION_CODE_SECRET as string,
 };

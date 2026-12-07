@@ -28,9 +28,10 @@ import { InvalidOffsetOrLimitError } from "../errors/InvalidOffsetOrLimitError.j
 import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
 import { UserExistsError } from "../errors/UserExistsError.js";
+import { TokenService } from "../services/TokenService.js";
 
 class User {
-    public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification }> {
+    public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification, code: string }> {
         if(!User.validateEmail(email)){
             throw new InvalidEmailError("Invalid email format");
         }
@@ -38,12 +39,15 @@ class User {
         if(existingEmailCode){
             await EmailVerificationRepository.deleteById(existingEmailCode.id);
         }
+
+        const code = User.generateRandomCode();
+        const hashedCode = TokenService.createHmacToken(code);
         const emailCode: EmailVerification = await EmailVerificationRepository.save({
             email,
-            code: User.generateRandomCode(),
+            code: hashedCode,
             expiresAt: User.expireAt()
         });
-        return { emailCode }
+        return { emailCode, code }
     }
 
     public static async createNewUser(username: string, email: string, emailVerificationCode: string, password: string): Promise<{ user: UserEntity }> {
@@ -59,7 +63,8 @@ class User {
             throw new InvalidPasswordError("Invalid password format");
         }
 
-        const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, email);
+        const hashedCode = TokenService.createHmacToken(emailVerificationCode);
+        const existingEmailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(hashedCode, email);
         if(!existingEmailCode){
             throw new InvalidEmailVerificationError("Invalid Email Verification Code");
         }
@@ -225,7 +230,9 @@ class User {
         if(!User.validateEmail(newEmail)){
             throw new InvalidEmailError("Invalid email format");
         }
-        const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(emailVerificationCode, newEmail);
+
+        const hashedCode = TokenService.createHmacToken(emailVerificationCode); 
+        const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(hashedCode, newEmail);
         if(!emailCode) {
             throw new EmailVerificationNotFoundError();
         }

@@ -2,10 +2,10 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/user.js", () => ({
-    default: { createPasswordResetCode: vi.fn(), createNewUser: vi.fn() }
+    default: { createPasswordResetCode: vi.fn(), createNewUser: vi.fn(), createEmailVerificationCode: vi.fn() }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
-    default: { sendPasswordResetEmail: vi.fn() }
+    default: { sendPasswordResetEmail: vi.fn(), sendVerificationEmail: vi.fn() }
 }));
 vi.mock("../../../../domain/services/loggingService.js", () => ({
     default: { error: vi.fn(), info: vi.fn(), debug: vi.fn() }
@@ -23,6 +23,7 @@ import { Role } from "../../../../domain/models/entity/User.js";
 
 const createPasswordResetCode = vi.mocked(User.createPasswordResetCode);
 const sendPasswordResetEmail = vi.mocked(EmailService.sendPasswordResetEmail);
+
 const logError = vi.mocked(LoggingService.error);
 
 const UNIFORM_BODY = { message: "If email exists, a password reset email has been sent" };
@@ -40,7 +41,7 @@ function mockResponse() {
 }
 
 function knownEmail(code = "123456") {
-    createPasswordResetCode.mockResolvedValueOnce({ passwordResetCode: { code } } as never);
+    createPasswordResetCode.mockResolvedValueOnce({ passwordResetCode: { code }} as never);
 }
 
 async function callCreatePasswordReset(email: unknown) {
@@ -203,6 +204,9 @@ describe("AuthController.createPasswordReset", () => {
 });
 
 describe("AuthController.register", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
     function mockRegisterRequest(username: string, email: string, emailVerificationCode: string, password: string) {
         return { body: { username, email, emailVerificationCode, password } } as Request;
     }
@@ -232,5 +236,45 @@ describe("AuthController.register", () => {
         const { res } = await validRegisterRequest();
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "User registered successfully" }); 
+    });
+});
+
+describe("AuthController.createVerificationEmail", () => {
+    const createEmailVerificationCode = vi.mocked(User.createEmailVerificationCode);
+    const sendVerificationEmail = vi.mocked(EmailService.sendVerificationEmail);
+    function mockVerificationRequest(email: string) {
+        return { body: { email } } as Request;
+    }
+
+    function mockVerificationResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+    test("Returns 200 if email verification succeeds", async () => {
+        const req = mockVerificationRequest("test@example.com");
+        const res = mockVerificationResponse();
+        createEmailVerificationCode.mockResolvedValueOnce({ code: "verificationCode123" } as never);
+        sendVerificationEmail.mockResolvedValueOnce(undefined);
+        await AuthController.createVerificationEmail(req, res);
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Verification email sent" });
+    });
+    test("Email verification code is created and email is sent", async () => {
+        const req = mockVerificationRequest("test@example.com");
+        const res = mockVerificationResponse();
+        createEmailVerificationCode.mockResolvedValueOnce({ code: "verificationCode123" } as never);
+        sendVerificationEmail.mockResolvedValueOnce(undefined);
+        await AuthController.createVerificationEmail(req, res);
+        expect(createEmailVerificationCode).toHaveBeenCalledWith("test@example.com");
+        expect(sendVerificationEmail).toHaveBeenCalledWith("test@example.com", "verificationCode123");
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Verification email sent" });
     });
 });
