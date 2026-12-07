@@ -165,7 +165,7 @@ class User {
         return { user: updatedUser }
     }
 
-    public static async createPasswordResetCode(email: string): Promise<{ passwordResetCode: PasswordReset }> {
+    public static async createPasswordResetCode(email: string): Promise<{ passwordResetCode: PasswordReset, code: string }> {
         if(!User.validateEmail(email)){
             throw new InvalidEmailError("Invalid email");
         }
@@ -179,26 +179,29 @@ class User {
             await PasswordResetRepository.deleteById(existingPasswordResetCode.id);
         }
 
+        const code = TokenService.generateRandomToken();
+        const hashedCode = TokenService.hashToken(code);
         const passwordResetCode: PasswordReset | null = await PasswordResetRepository.save({
-            code: User.generateRandomCode(),
+            code: hashedCode,
             email: email,
-            expiresAt: User.expireAt()
+            expiresAt: User.expireAt() //expires in 10 minutes
         });
 
         if(!passwordResetCode){
             throw new PasswordResetCodeNotFoundError("Failed to create password reset code");
         }
-        return { passwordResetCode }
+        return { passwordResetCode, code }
     }
 
     public static async resetPassword(newPassword: string, code: string): Promise<{ user: UserEntity }> {
-        const passwordResetCode: PasswordReset | null = await PasswordResetRepository.findOneByCode(code);
+        const hashedCode = TokenService.hashToken(code);
+        const passwordResetCode: PasswordReset | null = await PasswordResetRepository.findOneByCode(hashedCode);
         if(!passwordResetCode){
-            throw new PasswordResetCodeNotFoundError("Password reset code not found");
+            throw new InvalidPasswordResetCodeError();
         }
 
         if(passwordResetCode.expiresAt < new Date()){
-            throw new InvalidPasswordResetCodeError("Password reset code has expired. Request a new password reset code.");
+            throw new InvalidPasswordResetCodeError();
         }
         const user: UserEntity | null = await UserRepository.findOneByEmail(passwordResetCode.email);
         if(!user){

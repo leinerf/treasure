@@ -63,6 +63,10 @@ if(!process.env.VERIFICATION_CODE_SECRET) {
     throw new Error('VERIFICATION_CODE_SECRET is not defined');
 }
 
+if(!process.env.RESET_PASSWORD_URL) {
+    throw new Error('RESET_PASSWORD_URL is not defined');
+}
+
 export const config = {
     env: process.env.NODE_ENV as string,
     api_host: process.env.API_HOST as string,
@@ -83,4 +87,5 @@ export const config = {
     aws_s3_bucket_name: process.env.BUCKET_NAME as string,
     aws_s3_region: process.env.AWS_REGION as string,
     verification_code_secret: process.env.VERIFICATION_CODE_SECRET as string,
+    reset_password_url: process.env.RESET_PASSWORD_URL as string,
 };

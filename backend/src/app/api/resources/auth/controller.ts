@@ -37,8 +37,8 @@ class AuthController {
     public static async createPasswordReset(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
         try {
-            const { passwordResetCode } = await User.createPasswordResetCode(email);
-            await EmailService.sendPasswordResetEmail(email, passwordResetCode.code);
+            const { code } = await User.createPasswordResetCode(email);
+            await EmailService.sendPasswordResetEmail(email, code);
         } catch (error) {
             if(!(error instanceof UserNotFoundError) && !(error instanceof InvalidEntryError)){
                 if(error instanceof Error){
@@ -53,8 +53,7 @@ class AuthController {
     }
 
     public static async resetPassword(req: Request, res: Response): Promise<Response> {
-        const { newPassword } = req.body;
-        const code = req.params.id;
+        const { newPassword, code } = req.body;
         if (typeof code !== "string") {
             return res.status(400).json({ message: "Invalid password reset code" });
         }

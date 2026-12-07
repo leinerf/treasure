@@ -541,8 +541,15 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
     });
     test('Successfully create password reset code', async () => {
-      const { passwordResetCode } = await User.createPasswordResetCode(email);
+      const { passwordResetCode, code } = await User.createPasswordResetCode(email);
       checkPasswordResetCode(passwordResetCode, email);
+      expect(code).toBeDefined();
+    });
+    test('Password reset code is hashed before saving', async () => {
+      const { passwordResetCode, code } = await User.createPasswordResetCode(email);
+      expect(passwordResetCode.code).not.toBe(code);
+      expect(passwordResetCode.code).toHaveLength(64); // Assuming the hashed code has a fixed length, e.g., 64 characters for SHA-256  
+      expect(TokenService.hashToken(code)).toBe(passwordResetCode.code);
     });
     test('Fail to create password reset code with invalid email', async () => {
       await expect(User.createPasswordResetCode('invalidEmail')).rejects.toThrow(InvalidEmailError);
@@ -559,21 +566,23 @@ describe('User Model Tests', () => {
   });
   describe('Reset Password', () => {
     let passwordResetCode: PasswordReset;
+    let nonHashedCode: string;
     beforeEach(async () => {
       await cleanUpTestDB();
       const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email); // code is now used in createNewUser
       const { user: newUser } = await User.createNewUser(username, email, code, password);
       checkUser(newUser, username, email);
-      const { passwordResetCode: prc } = await User.createPasswordResetCode(email);
+      const { passwordResetCode: prc, code: prcCode } = await User.createPasswordResetCode(email);
       checkPasswordResetCode(prc, email);
       passwordResetCode = prc;
+      nonHashedCode = prcCode; // Assign the code from the destructured result to the outer variable
     });
     afterEach(async () => {
       await cleanUpTestDB();
     });
     test('Successfully reset password with valid code', async () => {
-      const { user } = await User.resetPassword('newPassword!123', passwordResetCode.code);
+      const { user } = await User.resetPassword('newPassword!123', nonHashedCode);
       checkUser(user, username, email);
       const { jwt } = await User.createUserAuthentication(username, 'newPassword!123');
       expect(jwt).toBeDefined();
@@ -582,19 +591,23 @@ describe('User Model Tests', () => {
       checkUser(fetchedUser, username, email);
     });
     test('Fail to reset password with invalid code', async () => {
-      await expect(User.resetPassword('newPassword!123', 'invalidCode')).rejects.toThrow(PasswordResetCodeNotFoundError);
+      await expect(User.resetPassword('newPassword!123', 'invalidCode')).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('newPassword!123', 'invalidCode')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
     test('Fail to reset password with empty code', async () => {
-      await expect(User.resetPassword('newPassword!123', '')).rejects.toThrow(PasswordResetCodeNotFoundError);
+      await expect(User.resetPassword('newPassword!123', '')).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('newPassword!123', '')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
     test('Fail to reset password with whitespace code', async () => {
-      await expect(User.resetPassword('newPassword!123', '   ')).rejects.toThrow(PasswordResetCodeNotFoundError);
+      await expect(User.resetPassword('newPassword!123', '   ')).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('newPassword!123', '   ')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
     test('Fail to reset password with expired code', async () => {
       // Simulate code expiration
       passwordResetCode.expiresAt = new Date(Date.now() - 1000); // Set expiration to 1 second in the past
       const updatedPasswordResetCode = await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
-      await expect(User.resetPassword('newPassword!123', updatedPasswordResetCode.code)).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
     test('Fail to reset password with invalid email', async () => {
       await expect(User.createPasswordResetCode('invalidEmail')).rejects.toThrow(InvalidEmailError);
@@ -603,10 +616,17 @@ describe('User Model Tests', () => {
       await expect(User.createPasswordResetCode('nonexistent@example.com')).rejects.toThrow(UserNotFoundError);
     });
     test('Fail to reset password with invalid new password', async () => {
-      await expect(User.resetPassword('password', passwordResetCode.code)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.resetPassword('password', nonHashedCode)).rejects.toThrow(InvalidPasswordError);
     });
     test('Fail to reset password with same as old password', async () => {
-      await expect(User.resetPassword(password, passwordResetCode.code)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.resetPassword(password, nonHashedCode)).rejects.toThrow(InvalidPasswordError);
+    });
+    test('Fail to reset password after successful reset', async () => {
+      const { passwordResetCode, code } = await User.createPasswordResetCode(email);
+      const newPassword = 'newPassword!123';
+      await User.resetPassword(newPassword, code);
+      await expect(User.resetPassword('anotherNewPassword!123', code)).rejects.toThrow(InvalidPasswordResetCodeError);
+      await expect(User.resetPassword('anotherNewPassword!123', code)).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
   });
   describe('Delete User', () => {
@@ -916,24 +936,24 @@ describe('User Model Tests', () => {
       await expectNoLeak(User.createPasswordResetCode('leaky-email'), InvalidEmailError, 'leaky-email');
     });
     test('Unknown reset code is not in the message', async () => {
-      await expectNoLeak(User.resetPassword('NewPassword!123', '424242'), PasswordResetCodeNotFoundError, '424242', 'NewPassword!123');
+      await expectNoLeak(User.resetPassword('NewPassword!123', '424242'), InvalidPasswordResetCodeError, '424242', 'NewPassword!123');
     });
     test('Invalid new password on reset is not in the message', async () => {
       await createTestUser();
-      const { passwordResetCode } = await User.createPasswordResetCode(email);
+      const { code } = await User.createPasswordResetCode(email);
       await expectNoLeak(
-        User.resetPassword(badPassword, passwordResetCode.code),
-        InvalidPasswordError, badPassword, passwordResetCode.code, email
+        User.resetPassword(badPassword, code),
+        InvalidPasswordError, badPassword, code, email
       );
     });
     test('Expired reset code is not in the message', async () => {
       await createTestUser();
-      const { passwordResetCode } = await User.createPasswordResetCode(email);
+      const { code, passwordResetCode } = await User.createPasswordResetCode(email);
       passwordResetCode.expiresAt = new Date(Date.now() - 1000);
       await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
       await expectNoLeak(
-        User.resetPassword('NewPassword!123', passwordResetCode.code),
-        InvalidPasswordResetCodeError, passwordResetCode.code
+        User.resetPassword('NewPassword!123', code),
+        InvalidPasswordResetCodeError, code
       );
     });
   });

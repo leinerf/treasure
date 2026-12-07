@@ -21,4 +21,8 @@ describe('TokenService', () => {
         const hmac2 = crypto.createHmac('sha256', '').update(message).digest('hex');
         expect(TokenService.timingSafeEqual(hmac1, hmac2)).toBe(false);
     });
+    it('should generate random 32-byte token of specified length', () => {
+        const token = TokenService.generateRandomToken();
+        expect(token).toHaveLength(64); // 32 bytes in hex is 64 characters
+    });
 });
