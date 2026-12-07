@@ -29,6 +29,7 @@ import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
 import { UserExistsError } from "../errors/UserExistsError.js";
 import { TokenService } from "../services/TokenService.js";
+import { InvalidUserIdError } from "../errors/InvalidUserIdError.js";
 
 class User {
     public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification, code: string }> {
@@ -95,29 +96,27 @@ class User {
         return { user: newUser }
     }
     
-    public static async getUser(jwt: string): Promise<{ user: UserEntity }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async getUser(userId: string): Promise<{ user: UserEntity }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         return { user: existingUser }
     }
 
-    public static async updateUsername(newUsername: string, jwt: string): Promise<{ user: UserEntity }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async updateUsername(newUsername: string, userId: string): Promise<{ user: UserEntity }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         if(!User.validateUsername(newUsername)){
             throw new InvalidUsernameError("Invalid username format");
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         
         if(existingUser.username === newUsername){
@@ -126,15 +125,14 @@ class User {
 
         const updatedUser = await UserRepository.updateById(userId, { username: newUsername });
         if(!updatedUser){
-            throw new UserError("Failed to update user with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         return { user: updatedUser }
     }
 
-    public static async updatePassword(oldPassword: string, newPassword: string, jwt: string): Promise<{ user: UserEntity }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async updatePassword(oldPassword: string, newPassword: string, userId: string): Promise<{ user: UserEntity }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         if(!User.validatePassword(newPassword)){
             throw new InvalidPasswordError("Invalid password format");
@@ -143,7 +141,7 @@ class User {
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
 
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
 
         if(!User.validateHash(oldPassword, existingUser.password)){
@@ -225,15 +223,13 @@ class User {
         return { user: updatedUser  }
     }
     
-    public static async updateEmail(newEmail: string, emailVerificationCode: string, password: string, jwt: string): Promise<{ user: UserEntity, oldEmail: string }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async updateEmail(newEmail: string, emailVerificationCode: string, password: string, userId: string): Promise<{ user: UserEntity, oldEmail: string }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         if(!User.validateEmail(newEmail)){
             throw new InvalidEmailError("Invalid email format");
         }
-
         const hashedCode = TokenService.createHmacToken(emailVerificationCode); 
         const emailCode: EmailVerification | null = await EmailVerificationRepository.findOneByCodeAndEmail(hashedCode, newEmail);
         if(!emailCode) {
@@ -266,27 +262,25 @@ class User {
         return { user: updatedUser, oldEmail: existingUser.email }
     }
 
-    public static async deleteUser(jwt: string): Promise<{ user: UserEntity }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async deleteUser(userId: string): Promise<{ user: UserEntity }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         await UserRepository.deleteById(existingUser.id);
         return { user: existingUser }
     }
     
-    public static async savePhotoMetadata(filename: string, size: number, trait: TraitType, path: string, jwt: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        const userId = User.jwtDecrypt(jwt);
+    public static async savePhotoMetadata(filename: string, size: number, trait: TraitType, path: string, userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
         if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+            throw new InvalidUserIdError(userId);
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
 
         const photoMetadata = await PhotoMetadataRepository.updateProfilePhoto({
@@ -303,18 +297,20 @@ class User {
         return { photoMetadata };
     }
 
-    public static async saveProfilePhotoMetadata(filename: string, size: number, path: string, jwt: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        return User.savePhotoMetadata(filename, size, Trait.PROFILE, path, jwt);
+    public static async saveProfilePhotoMetadata(filename: string, size: number, path: string, userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
+        }
+        return User.savePhotoMetadata(filename, size, Trait.PROFILE, path, userId);
     }
 
-    public static async getProfilePhotoMetadata(jwt: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async getProfilePhotoMetadata(userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
 
         const photoMetadata = await PhotoMetadataRepository.findProfilePhoto(existingUser.id);
@@ -324,7 +320,7 @@ class User {
         return { photoMetadata };
     }
 
-    public static async createUserAuthentication(username: string, password: string): Promise<{ jwt: string }> {
+    public static async getUserWithUsernamePassword(username: string, password: string): Promise<{ userId: string }> {
         const existingUser: UserEntity | null = await UserRepository.findOneByUsername(username);
         if(!existingUser){
             throw new InvalidCredentialsError();
@@ -333,27 +329,20 @@ class User {
         if(!User.validateHash(password, existingUser.password)){
             throw new InvalidCredentialsError();
         }
-        const jwt = User.jwtEncrypt(existingUser.id.toString());
-        if(!jwt){
-            throw new UserError("Error creating JWT");
-        }
-        return { jwt };
+        return { userId: existingUser.id };
     }
 
-    public static async adminFindUsers(jwt: string, offset: number, limit: number): Promise<{users: UserEntity[], count: number }> {
-        const userId = User.jwtDecrypt(jwt);
-        
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async adminFindUsers(userId: string, offset: number, limit: number): Promise<{users: UserEntity[], count: number }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
         }
-
         if(!User.validateOffsetAndLimit(offset, limit)){
             throw new InvalidOffsetOrLimitError("Invalid offset or limit");
         }
         
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         if(existingUser.role !== Role.Admin){
             throw new InvalidRoleError("User is not authorized to view all users");
@@ -364,17 +353,16 @@ class User {
         return { users, count };
     }
 
-    public static async adminSearchUsers(jwt: string, query: string): Promise<{ users: UserEntity[] }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
-        }
+    public static async adminSearchUsers(userId: string, query: string): Promise<{ users: UserEntity[] }> {
         if(!query || query.trim().length < 3){
             throw new InvalidQueryError("Query must be at least 3 characters long");
         }
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
+        }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         if(existingUser.role !== Role.Admin){
             throw new InvalidRoleError("User is not authorized to search users");
@@ -383,14 +371,16 @@ class User {
         return { users };
     }
 
-    public static async adminDeleteUser(jwt: string, userIdToDelete: string): Promise<{ user: UserEntity | null }> {
-        const userId = User.jwtDecrypt(jwt);
-        if(!userId){
-            throw new InvalidJWTError("Invalid JWT");
+    public static async adminDeleteUser(userId: string, userIdToDelete: string): Promise<{ user: UserEntity | null }> {
+        if(!User.validateUserId(userId)){
+            throw new InvalidUserIdError(userId);
+        }
+        if(!User.validateUserId(userIdToDelete)){
+            throw new InvalidUserIdError(userIdToDelete);
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new UserNotFoundError("User not found with id: " + userId);
+            throw new InvalidUserIdError(userId);
         }
         if(existingUser.role !== Role.Admin){
             throw new InvalidRoleError("User is not authorized to delete users");
@@ -399,31 +389,6 @@ class User {
         return { user };
     }
     
-    private static jwtEncrypt(token: string): string | null {
-        try {
-            if(!config.jwt_secret_key ){
-                return null;
-            }
-        return jwt.sign({ id: token }, config.jwt_secret_key, { expiresIn: "1h" });
-        } catch (error) {
-            console.error(error);
-            return null;
-        }
-    }
-
-    public static jwtDecrypt(token: string): string | null {
-        try{
-            if(!config.jwt_secret_key){
-                return null;
-            }
-            const decoded = jwt.verify(token, config.jwt_secret_key) as { id: string };
-            return decoded.id;
-        } catch (error) {
-            console.error(error);
-            return null;
-        }
-    }
-
     private static hash(token: string):  string | null {
         try {
             if(!config.salt_rounds){
@@ -483,6 +448,14 @@ class User {
             return false;
         }
         return true;
+    }
+
+    private static validateUserId(userId: string): boolean {
+        function isUUID(str:string) {
+            const regex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+            return regex.test(str);
+        }
+        return isUUID(userId);
     }
 }
 export default User;
