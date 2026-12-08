@@ -14,6 +14,9 @@ class LoggingService {
     static debug(message: string) {
         logger.debug(message);
     }
+    static warn(message: string) {
+        logger.warn(message);
+    }
 }
 
 export default LoggingService;

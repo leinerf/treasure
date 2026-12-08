@@ -2,7 +2,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/user.js", () => ({
-    default: { updateEmail: vi.fn() }
+    default: { updateEmail: vi.fn(), getUser: vi.fn() }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
     default: { sendEmailChangeNotification: vi.fn() }
@@ -16,27 +16,30 @@ import User from "../../../../domain/models/user.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { Role } from "../../../../domain/models/entity/User.js";
-
+import { randomUUID } from "crypto";
 describe("UserController", () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    function mockRequest(newEmail: string, emailVerificationCode: string, password: string, jwt: string): Request {
+    function mockRequest(newEmail: string, emailVerificationCode: string, password: string): Request {
         return { 
             body: { 
                 newEmail, 
                 emailVerificationCode, 
                 password 
             }, 
-            cookies: { jwt }
         } as unknown as Request;
     }
 
     function mockResponse(): Response {
+        const userId = randomUUID();
         const res: Partial<Response> = {
             status: vi.fn().mockReturnThis(),
-            json: vi.fn().mockReturnThis()
+            json: vi.fn().mockReturnThis(),
+            locals: {
+                userId: userId
+            }
         };
         return res as Response;
     }
@@ -46,7 +49,7 @@ describe("UserController", () => {
     const logInfo = vi.mocked(LoggingService.info);
     const logError = vi.mocked(LoggingService.error);
     test("should update email and send notification", async () => {
-        const req = mockRequest("new@example.com", "123456", "password!123", "jwt-token");
+        const req = mockRequest("new@example.com", "123456", "password!123");
         const res = mockResponse();
         updateEmail.mockResolvedValueOnce({ 
             user: { 
@@ -61,7 +64,7 @@ describe("UserController", () => {
         
         await UserController.updateEmail(req, res);
 
-        expect(updateEmail).toHaveBeenCalledWith("new@example.com", "123456", "password!123", "jwt-token");
+        expect(updateEmail).toHaveBeenCalledWith("new@example.com", "123456", "password!123", res.locals.userId);
         expect(sendEmailChangeNotification).toHaveBeenCalledWith("old@example.com", "new@example.com");
         expect(logInfo).toHaveBeenCalledWith("Email updated successfully for user with id: userId123");
         expect(res.status).toHaveBeenCalledWith(200);
@@ -69,7 +72,7 @@ describe("UserController", () => {
     });
 
     test("should handle email change notification failure gracefully", async () => {
-        const req = mockRequest("new@example.com", "123456", "password!123", "jwt-token");
+        const req = mockRequest("new@example.com", "123456", "password!123");
         const res = mockResponse();
         updateEmail.mockResolvedValueOnce({ 
             user: { 
@@ -85,11 +88,59 @@ describe("UserController", () => {
 
         await UserController.updateEmail(req, res);
 
-        expect(updateEmail).toHaveBeenCalledWith("new@example.com", "123456", "password!123", "jwt-token");
+        expect(updateEmail).toHaveBeenCalledWith("new@example.com", "123456", "password!123", res.locals.userId);
         expect(sendEmailChangeNotification).toHaveBeenCalledWith("old@example.com", "new@example.com");
         expect(logInfo).toHaveBeenCalledWith("Email updated successfully for user with id: userId123");
         expect(logError).toHaveBeenCalledWith("Failed to send email change notification: Failed to send email");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ user: { id: "userId123", username: "testuser", email: "new@example.com", role: Role.User }, message: "Email updated successfully" });
     })
+
+    test("should throw an error if user ID is not found in response locals", async () => {
+        function mockRequest(): Request { return {} as unknown as Request;}
+        function mockResponse(): Response {
+            const res: Partial<Response> = {
+                status: vi.fn().mockReturnThis(),
+                json: vi.fn().mockReturnThis(),
+                locals: {}
+            };
+            return res as Response;
+        }
+        const req = mockRequest();
+        const res = mockResponse();
+        await expect(UserController.getUser(req, res)).rejects.toThrow("User ID not found in response locals");
+    });
+
+    test("should return 200 status code with user data", async () => {
+        const userId = randomUUID();
+        const getUser = vi.mocked(User.getUser);
+        function mockRequest(): Request { return {} as unknown as Request;}
+        function mockResponse(): Response {
+            const res: Partial<Response> = {
+                status: vi.fn().mockReturnThis(),
+                json: vi.fn().mockReturnThis(),
+                locals: {
+                    userId: userId
+                }
+            };
+            return res as Response;
+        }
+        const req = mockRequest();
+        const res = mockResponse();
+        const user = { id: userId, username: "testuser", email: "test@example.com", password: "password!123", role: Role.User };
+        getUser.mockResolvedValueOnce({ user });
+        await UserController.getUser(req, res);
+
+        expect(getUser).toHaveBeenCalledWith(userId);
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ 
+            user: {
+                id: userId,
+                username: "testuser",
+                email: "test@example.com",
+                role: Role.User
+            },
+            message: "User retrieved successfully"
+        });
+    });
 });

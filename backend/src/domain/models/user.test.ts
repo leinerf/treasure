@@ -15,10 +15,7 @@ import { InvalidEmailVerificationError } from '../errors/InvalidEmailVerificatio
 import { InvalidUsernameError } from '../errors/InvalidUsernameError.js';
 import { UserExistsError } from '../errors/UserExistsError.js';
 import { UserNotFoundError } from '../errors/UserNotFoundError.js';
-import { InvalidRoleError } from '../errors/InvalidRoleError.js';
-import { InvalidJWTError } from '../errors/InvalidJWTError.js';
 import { InvalidPasswordError } from '../errors/InvalidPasswordError.js';
-import { PasswordResetCodeNotFoundError } from '../errors/PasswordResetCodeNotFound.js';
 import { InvalidPasswordResetCodeError } from '../errors/InvalidPasswordResetCode.js';
 import { InvalidOffsetOrLimitError } from '../errors/InvalidOffsetOrLimitError.js';
 import { InvalidQueryError } from '../errors/InvalidQueryError.js';
@@ -26,6 +23,7 @@ import { InvalidCredentialsError } from '../errors/InvalidCredentialsError.js';
 import { TokenService } from '../services/TokenService.js';
 import { randomUUID } from 'node:crypto';
 import { InvalidUserIdError } from '../errors/InvalidUserIdError.js';
+import { ForbiddenError } from '../errors/ForbiddenError.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -791,7 +789,7 @@ describe('User Model Tests', () => {
         await expect(User.adminFindUsers(regularUserId, 0, 10)).rejects.toThrow(InvalidUserIdError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminFindUsers(regularUserId, 0, 10)).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminFindUsers(regularUserId, 0, 10)).rejects.toThrow(ForbiddenError);
       });
     });
 
@@ -825,7 +823,7 @@ describe('User Model Tests', () => {
         await expect(User.adminSearchUsers(regularUserId, 'user')).rejects.toThrow(InvalidUserIdError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminSearchUsers(regularUserId, 'user')).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminSearchUsers(regularUserId, 'user')).rejects.toThrow(ForbiddenError);
       });
     });
 
@@ -847,15 +845,15 @@ describe('User Model Tests', () => {
       });
       test('Fail with invalid UserId', async () => {
         const invalidUserId = randomUUID();
-        await expect(User.adminDeleteUser(invalidUserId, regularUserId)).rejects.toThrow(InvalidUserIdError);
+        await expect(User.adminDeleteUser(invalidUserId, regularUserId)).rejects.toThrow(UserNotFoundError);
         expect(await UserRepository.findOneById(regularUserId)).not.toBeNull();
       });
       test('Fail when userId no longer exists', async () => {
         await UserRepository.deleteById(regularUserId);
-        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(InvalidUserIdError);
+        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(UserNotFoundError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(ForbiddenError);
         expect(await UserRepository.findOneById(regularUserId)).not.toBeNull();
       });
     });

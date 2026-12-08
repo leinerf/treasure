@@ -4,7 +4,6 @@ import { EmailVerificationRepository } from "../../infra/db/repository/EmailVeri
 import { PasswordResetRepository } from "../../infra/db/repository/PasswordResetRepository.js";
 import { PhotoMetadataRepository } from "../../infra/db/repository/PhotoMetadataRepository.js";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { type EmailVerification } from "./entity/EmailVerification.js";
 import { type PasswordReset } from "./entity/PasswordReset.js";
 import { Trait, type PhotoMetadata } from "./entity/PhotoMetadata.js";
@@ -15,7 +14,6 @@ import { regexConfig } from "../services/regexConfig.js";
 import { InvalidEmailError } from "../errors/InvalidEmailError.js";
 import { InvalidUsernameError } from "../errors/InvalidUsernameError.js";
 import { InvalidPasswordError } from "../errors/InvalidPasswordError.js";
-import { InvalidJWTError } from "../errors/InvalidJWTError.js";
 import { InvalidPasswordResetCodeError } from "../errors/InvalidPasswordResetCode.js";
 import { InvalidEmailVerificationError } from "../errors/InvalidEmailVerification.js";
 import { UserError } from "../errors/UserError.js";
@@ -23,13 +21,13 @@ import { UserNotFoundError } from "../errors/UserNotFoundError.js";
 import { EmailVerificationNotFoundError } from "../errors/EmailVerificationNotFound.js";
 import { PasswordResetCodeNotFoundError } from "../errors/PasswordResetCodeNotFound.js";
 import { PhotoMetadataNotFoundError } from "../errors/PhotoMetadataNotFoundError.js";
-import { InvalidRoleError } from "../errors/InvalidRoleError.js";
 import { InvalidOffsetOrLimitError } from "../errors/InvalidOffsetOrLimitError.js";
 import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
 import { UserExistsError } from "../errors/UserExistsError.js";
 import { TokenService } from "../services/TokenService.js";
 import { InvalidUserIdError } from "../errors/InvalidUserIdError.js";
+import { ForbiddenError } from "../errors/ForbiddenError.js";
 
 class User {
     public static async createEmailVerificationCode(email: string): Promise<{ emailCode: EmailVerification, code: string }> {
@@ -125,7 +123,7 @@ class User {
 
         const updatedUser = await UserRepository.updateById(userId, { username: newUsername });
         if(!updatedUser){
-            throw new InvalidUserIdError(userId);
+            throw new UserError("Failed to update user with id: " + userId);
         }
         return { user: updatedUser }
     }
@@ -344,9 +342,7 @@ class User {
         if(!existingUser){
             throw new InvalidUserIdError(userId);
         }
-        if(existingUser.role !== Role.Admin){
-            throw new InvalidRoleError("User is not authorized to view all users");
-        }
+        User.requireAdminRole(existingUser);
         const users = await UserRepository.findUsers(offset, limit);
         const count = await UserRepository.count();
         
@@ -364,9 +360,7 @@ class User {
         if(!existingUser){
             throw new InvalidUserIdError(userId);
         }
-        if(existingUser.role !== Role.Admin){
-            throw new InvalidRoleError("User is not authorized to search users");
-        }
+        User.requireAdminRole(existingUser);
         const users = await UserRepository.searchUsers(query, "username");
         return { users };
     }
@@ -380,15 +374,19 @@ class User {
         }
         const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
         if(!existingUser){
-            throw new InvalidUserIdError(userId);
+            throw new UserNotFoundError(userId);
         }
-        if(existingUser.role !== Role.Admin){
-            throw new InvalidRoleError("User is not authorized to delete users");
-        }
+        User.requireAdminRole(existingUser);
         const user = await UserRepository.deleteById(userIdToDelete);
         return { user };
     }
     
+
+    private static requireAdminRole(user: UserEntity): void {
+        if(user.role !== Role.Admin){
+            throw new ForbiddenError();
+        }
+    }
     private static hash(token: string):  string | null {
         try {
             if(!config.salt_rounds){
