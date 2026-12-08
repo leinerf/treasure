@@ -15,15 +15,15 @@ import { InvalidEmailVerificationError } from '../errors/InvalidEmailVerificatio
 import { InvalidUsernameError } from '../errors/InvalidUsernameError.js';
 import { UserExistsError } from '../errors/UserExistsError.js';
 import { UserNotFoundError } from '../errors/UserNotFoundError.js';
-import { InvalidRoleError } from '../errors/InvalidRoleError.js';
-import { InvalidJWTError } from '../errors/InvalidJWTError.js';
 import { InvalidPasswordError } from '../errors/InvalidPasswordError.js';
-import { PasswordResetCodeNotFoundError } from '../errors/PasswordResetCodeNotFound.js';
 import { InvalidPasswordResetCodeError } from '../errors/InvalidPasswordResetCode.js';
 import { InvalidOffsetOrLimitError } from '../errors/InvalidOffsetOrLimitError.js';
 import { InvalidQueryError } from '../errors/InvalidQueryError.js';
 import { InvalidCredentialsError } from '../errors/InvalidCredentialsError.js';
 import { TokenService } from '../services/TokenService.js';
+import { randomUUID } from 'node:crypto';
+import { InvalidUserIdError } from '../errors/InvalidUserIdError.js';
+import { ForbiddenError } from '../errors/ForbiddenError.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -247,31 +247,31 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
     });
     test('Successfully get user with valid JWT', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
-      if(!jwt) {
-        throw new Error('JWT not created');
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
+      if(!userId) {
+        throw new Error('User ID not created');
       }
 
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
-    test('Fail to get jwt with invalid username and password', async () => {
-      await expect(User.createUserAuthentication('invalidUsername', 'invalidPassword')).rejects.toThrow(InvalidCredentialsError);
+    test('Fail to get userId with invalid username and password', async () => {
+      await expect(User.getUserWithUsernamePassword('invalidUsername', 'invalidPassword')).rejects.toThrow(InvalidCredentialsError);
     });
     test('Fail to get jwt with valid username and wrong password', async () => {
-      await expect(User.createUserAuthentication(username, 'WrongPass!123')).rejects.toThrow(InvalidCredentialsError);
+      await expect(User.getUserWithUsernamePassword(username, 'WrongPass!123')).rejects.toThrow(InvalidCredentialsError);
     });
     test('Unknown username and wrong password fail the same way', async () => {
-      const unknownUser = await User.createUserAuthentication('ghostuser', password).catch((e: unknown) => e);
-      const wrongPassword = await User.createUserAuthentication(username, 'WrongPass!123').catch((e: unknown) => e);
+      const unknownUser = await User.getUserWithUsernamePassword('ghostuser', password).catch((e: unknown) => e);
+      const wrongPassword = await User.getUserWithUsernamePassword(username, 'WrongPass!123').catch((e: unknown) => e);
       expect(unknownUser).toBeInstanceOf(InvalidCredentialsError);
       expect(wrongPassword).toBeInstanceOf(InvalidCredentialsError);
       expect((unknownUser as Error).message).toBe((wrongPassword as Error).message);
     });
-    test('Fail to get user with invalid JWT', async () => {
-      await expect(User.getUser('invalidJWT')).rejects.toThrow(InvalidJWTError);
-      
+    test('Fail to get user with invalid UserId', async () => {
+      const invalidUserId = randomUUID();
+      await expect(User.getUser(invalidUserId)).rejects.toThrow(InvalidUserIdError);
     });
   });
   describe('Update Username', () => {
@@ -291,54 +291,55 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
     });
     test('Update username successfully', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newUsername = 'updatedUsername';
-      const { user } = await User.updateUsername(newUsername, jwt);
+      const { user } = await User.updateUsername(newUsername, userId);
       checkUser(user, newUsername, email);
     });
-    test('Fail to update username with invalid JWT', async () => {
+    test('Fail to update username with invalid userId', async () => {
       const newUsername = 'updatedUsername';
-      await expect(User.updateUsername(newUsername, 'invalidJWT')).rejects.toThrow(InvalidJWTError);
+      const invalidUserId = randomUUID();
+      await expect(User.updateUsername(newUsername, invalidUserId)).rejects.toThrow(InvalidUserIdError);
     });
-    test('Fail to update username with empty JWT', async () => {
+    test('Fail to update username with empty userId', async () => {
       const newUsername = 'updatedUsername';
-      await expect(User.updateUsername(newUsername, '')).rejects.toThrow(InvalidJWTError);
+      await expect(User.updateUsername(newUsername, '')).rejects.toThrow(InvalidUserIdError);
     });
-    test('Fail to update username with missing JWT', async () => {
+    test('Fail to update username with missing userId', async () => {
       const newUsername = 'updatedUsername';
-      await expect(User.updateUsername(newUsername, undefined as any)).rejects.toThrow(InvalidJWTError);
+      await expect(User.updateUsername(newUsername, undefined as any)).rejects.toThrow(InvalidUserIdError);
     });
     test('Fail to update username with empty new username', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newUsername = '';
-      await expect(User.updateUsername(newUsername, jwt)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.updateUsername(newUsername, userId)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to update username with missing new username', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newUsername = undefined as any;
-      await expect(User.updateUsername(newUsername, jwt)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.updateUsername(newUsername, userId)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to update username with invalid new username', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newUsername = '123invalid@username';
-      await expect(User.updateUsername(newUsername, jwt)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.updateUsername(newUsername, userId)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to update username with too short new username', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newUsername = 'ab';
-      await expect(User.updateUsername(newUsername, jwt)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.updateUsername(newUsername, userId)).rejects.toThrow(InvalidUsernameError);
     });
     test('Fail to update username with too long new username', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newUsername = 'a'.repeat(51); // Assuming max length is 50
-      await expect(User.updateUsername(newUsername, jwt)).rejects.toThrow(InvalidUsernameError);
+      await expect(User.updateUsername(newUsername, userId)).rejects.toThrow(InvalidUsernameError);
     });
   });
   describe('Update Email', () => {
@@ -356,83 +357,83 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
     });
     test('Successfully update email with valid new email', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       
       const newEmail = 'newemail@example.com';
       const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      const { user } = await User.updateEmail(newEmail, code, password, jwt);
+      const { user } = await User.updateEmail(newEmail, code, password, userId);
       checkUser(user, username, newEmail);
       
     });
     test('Fail to update email with no email verification code', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newEmail = 'newemail@example.com';
-      await expect(User.updateEmail(newEmail, '', password, jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+      await expect(User.updateEmail(newEmail, '', password, userId)).rejects.toThrow(EmailVerificationNotFoundError);
       
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
     test('Fail to update email with invalid email verification code', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       
       const newEmail = 'newemail@example.com';
-      await expect(User.updateEmail(newEmail, 'invalidcode', password, jwt)).rejects.toThrow(EmailVerificationNotFoundError);
+      await expect(User.updateEmail(newEmail, 'invalidcode', password, userId)).rejects.toThrow(EmailVerificationNotFoundError);
 
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
     test('Fail to update email with invalid email format', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
       const newEmail = 'invalidemail';
-      await expect(User.updateEmail(newEmail, code, password, jwt)).rejects.toThrow(InvalidEmailError);
+      await expect(User.updateEmail(newEmail, code, password, userId)).rejects.toThrow(InvalidEmailError);
 
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
     test('Fail to update email with expired email verification code', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newEmail = 'newemail@example.com';
       const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
       // Manually expire the email code
       emailCode.expiresAt = new Date(Date.now() - 1000);
       await EmailVerificationRepository.updateById(emailCode.id, emailCode);
-      await expect(User.updateEmail(newEmail, code, password, jwt)).rejects.toThrow(InvalidEmailVerificationError);
+      await expect(User.updateEmail(newEmail, code, password, userId)).rejects.toThrow(InvalidEmailVerificationError);
       
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
     test('Fail to update email with incorrect password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newEmail = 'newemail@example.com';
       const { emailCode, code } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(emailCode, newEmail);
-      await expect(User.updateEmail(newEmail, code, 'wrongPassword', jwt)).rejects.toThrow(InvalidPasswordError);
-      await expect(User.updateEmail(newEmail, code, '', jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updateEmail(newEmail, code, 'wrongPassword', userId)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updateEmail(newEmail, code, '', userId)).rejects.toThrow(InvalidPasswordError);
 
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
     test('Fail to update email with email already taken', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newEmail = 'newemail@example.com';
       const newUsername = 'newUsername';
@@ -446,16 +447,16 @@ describe('User Model Tests', () => {
       const { emailCode: anotherEmailCode, code: anotherCode } = await User.createEmailVerificationCode(newEmail);
       checkEmailCode(anotherEmailCode, newEmail);
       
-      await expect(User.updateEmail(newEmail, anotherCode, password, jwt)).rejects.toThrow(UserExistsError);
-      await expect(User.updateEmail(newEmail, anotherCode, password, jwt)).rejects.toThrow(new UserExistsError("Email already taken"));
+      await expect(User.updateEmail(newEmail, anotherCode, password, userId)).rejects.toThrow(UserExistsError);
+      await expect(User.updateEmail(newEmail, anotherCode, password, userId)).rejects.toThrow(new UserExistsError("Email already taken"));
       // check that email is not updated
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
 
       // Authenticate as the new user to verify their email and username remain correct
-      const { jwt:newJwt } = await User.createUserAuthentication(newUsername, newPassword);
-      expect(newJwt).toBeDefined();
-      const { user: otherUser } = await User.getUser(newJwt);
+      const { userId: newUserId } = await User.getUserWithUsernamePassword(newUsername, newPassword);
+      expect(newUserId).toBeDefined();
+      const { user: otherUser } = await User.getUser(newUserId);
       checkUser(otherUser, newUsername, newEmail);
     });
   });
@@ -472,59 +473,59 @@ describe('User Model Tests', () => {
     });
     // TODO: Figure out why update password has high latency 300ms
     test('Successfully update password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       const newPassword = 'newPassword!123';
-      const { user } = await User.updatePassword(password, newPassword, jwt);
+      const { user } = await User.updatePassword(password, newPassword, userId);
       checkUser(user, username, email);
-      const { jwt: newJwt } = await User.createUserAuthentication(username, newPassword);
-      expect(newJwt).toBeDefined();
-      const { user: newUser } = await User.getUser(newJwt);
+      const { userId: newUserId } = await User.getUserWithUsernamePassword(username, newPassword);
+      expect(newUserId).toBeDefined();
+      const { user: newUser } = await User.getUser(newUserId);
       checkUser(newUser, username, email);
     });
     test('Fail to update password with incorrect current password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newPassword = 'newPassword!123';
-      await expect(User.updatePassword('wrongPassword', newPassword, jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updatePassword('wrongPassword', newPassword, userId)).rejects.toThrow(InvalidPasswordError);
     });
-    test('Fail to update password with missing JWT', async () => {
+    test('Fail to update password with missing userId', async () => {
       const newPassword = 'newPassword!123';
-      await expect(User.updatePassword(password, newPassword, '')).rejects.toThrow(InvalidJWTError);
+      await expect(User.updatePassword(password, newPassword, '')).rejects.toThrow(InvalidUserIdError);
     });
     test('Fail to update password with missing current password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newPassword = 'newPassword!123';
-      await expect(User.updatePassword('', newPassword, jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updatePassword('', newPassword, userId)).rejects.toThrow(InvalidPasswordError);
     });
     test('Fail to update password with missing new password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
-      await expect(User.updatePassword(password, '', jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updatePassword(password, '', userId)).rejects.toThrow(InvalidPasswordError);
     });
-    test('Fail to update password with incorrect JWT', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+    test('Fail to update password with incorrect userId', async () => {
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const newPassword = 'newPassword!123';
-      await expect(User.updatePassword(password, newPassword, 'invalidJWT')).rejects.toThrow(InvalidJWTError);
+      await expect(User.updatePassword(password, newPassword, 'invalidUserId')).rejects.toThrow(InvalidUserIdError);
     });
     test('Fail to update password with same as current password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
-      await expect(User.updatePassword(password, password, jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updatePassword(password, password, userId)).rejects.toThrow(InvalidPasswordError);
     });
     test('Fail to update password with invalid new password', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
 
       const invalidNewPassword = 'password';
-      await expect(User.updatePassword(password, invalidNewPassword, jwt)).rejects.toThrow(InvalidPasswordError);
+      await expect(User.updatePassword(password, invalidNewPassword, userId)).rejects.toThrow(InvalidPasswordError);
     });
   });
   describe('Create Password Reset Code', () => {
@@ -584,10 +585,10 @@ describe('User Model Tests', () => {
     test('Successfully reset password with valid code', async () => {
       const { user } = await User.resetPassword('newPassword!123', nonHashedCode);
       checkUser(user, username, email);
-      const { jwt } = await User.createUserAuthentication(username, 'newPassword!123');
-      expect(jwt).toBeDefined();
+      const { userId } = await User.getUserWithUsernamePassword(username, 'newPassword!123');
+      expect(userId).toBeDefined();
 
-      const { user: fetchedUser } = await User.getUser(jwt);
+      const { user: fetchedUser } = await User.getUser(userId);
       checkUser(fetchedUser, username, email);
     });
     test('Fail to reset password with invalid code', async () => {
@@ -643,28 +644,28 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
     });
     test('Delete user successfully', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
-      await User.deleteUser(jwt);
-      await expect(User.getUser(jwt)).rejects.toThrow(UserNotFoundError);
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
+      await User.deleteUser(userId);
+      await expect(User.getUser(userId)).rejects.toThrow(InvalidUserIdError);
     });
-    test('Fail to delete user with invalid JWT', async () => {
-      await expect(User.deleteUser('invalidJWT')).rejects.toThrow(InvalidJWTError);
-      const { jwt } = await User.createUserAuthentication(username, password);  
-      expect(jwt).toBeDefined();
+    test('Fail to delete user with invalid UserId', async () => {
+      await expect(User.deleteUser('invalidUserId')).rejects.toThrow(InvalidUserIdError);
+      const { userId } = await User.getUserWithUsernamePassword(username, password);  
+      expect(userId).toBeDefined();
 
-      const { user } = await User.getUser(jwt);
+      const { user } = await User.getUser(userId);
       checkUser(user, username, email);
     });
-    test('Fail to delete user with valid JWT but already deleted user', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      expect(jwt).toBeDefined();
+    test('Fail to delete user with valid UserId but already deleted user', async () => {
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      expect(userId).toBeDefined();
       
-      await User.deleteUser(jwt);
-      await expect(User.deleteUser(jwt)).rejects.toThrow(UserNotFoundError);
+      await User.deleteUser(userId);
+      await expect(User.deleteUser(userId)).rejects.toThrow(InvalidUserIdError);
     });
-    test('Fail to delete user with empty JWT', async () => {
-      await expect(User.deleteUser('')).rejects.toThrow(InvalidJWTError);
+    test('Fail to delete user with empty UserId', async () => {
+      await expect(User.deleteUser('')).rejects.toThrow(InvalidUserIdError);
     });
   });
   describe('Profile Photo Metadata', () => {
@@ -681,9 +682,9 @@ describe('User Model Tests', () => {
     });
 
     test('Save profile photo metadata', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
 
-      const { photoMetadata } = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', jwt);
+      const { photoMetadata } = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', userId);
 
       expect(photoMetadata).toMatchObject({
         filename: 'profile.jpg',
@@ -691,39 +692,38 @@ describe('User Model Tests', () => {
         trait: Trait.PROFILE
       });
       expect(photoMetadata.id).toEqual(expect.any(String));
-      expect(photoMetadata.userId).toEqual((await User.getUser(jwt)).user.id);
+      expect(photoMetadata.userId).toEqual((await User.getUser(userId)).user.id);
     });
 
     test('Get profile photo metadata', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-      const savedPhoto = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', jwt);
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      const savedPhoto = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', userId);
 
-      const { photoMetadata } = await User.getProfilePhotoMetadata(jwt);
+      const { photoMetadata } = await User.getProfilePhotoMetadata(userId);
 
       expect(photoMetadata).toEqual(savedPhoto.photoMetadata);
     });
 
-    test('Fail to save profile photo metadata with invalid JWT', async () => {
+    test('Fail to save profile photo metadata with invalid UserId', async () => {
       await expect(
-        User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', 'invalidJWT')
-      ).rejects.toThrow(InvalidJWTError);
+        User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', 'invalidUserId')
+      ).rejects.toThrow(InvalidUserIdError);
     });
 
     test('Fail to get profile photo metadata when none exists', async () => {
-      const { jwt } = await User.createUserAuthentication(username, password);
-
-      await expect(User.getProfilePhotoMetadata(jwt)).rejects.toThrow(PhotoMetadataNotFoundError);
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      await expect(User.getProfilePhotoMetadata(userId)).rejects.toThrow(PhotoMetadataNotFoundError);
     });
 
-    test('Fail to get profile photo metadata with invalid JWT', async () => {
-      await expect(User.getProfilePhotoMetadata('invalidJWT')).rejects.toThrow(InvalidJWTError);
+    test('Fail to get profile photo metadata with invalid UserId', async () => {
+      await expect(User.getProfilePhotoMetadata('invalidUserId')).rejects.toThrow(InvalidUserIdError);
     });
   });
 
   describe('Admin User Tests', () => {
     const adminUsername = 'adminuser123';
     const adminEmail = 'admin@example.com';
-    let adminJwt: string;
+    let adminUserId: string;
     let regularJwt: string;
     let regularUserId: string;
 
@@ -739,9 +739,8 @@ describe('User Model Tests', () => {
       const admin = await createUser(adminUsername, adminEmail);
       await UserRepository.updateById(admin.id, { role: Role.Admin });
       const regular = await createUser(username, email);
-      regularUserId = regular.id;
-      adminJwt = (await User.createUserAuthentication(adminUsername, password)).jwt;
-      regularJwt = (await User.createUserAuthentication(username, password)).jwt;
+      adminUserId = (await User.getUserWithUsernamePassword(adminUsername, password)).userId;
+      regularUserId = (await User.getUserWithUsernamePassword(username, password)).userId;
     });
     afterEach(async () => {
       await cleanUpTestDB();
@@ -749,111 +748,112 @@ describe('User Model Tests', () => {
 
     describe('adminFindUsers', () => {
       test('Admin can list all users', async () => {
-        const { users, count } = await User.adminFindUsers(adminJwt, 0, 10);
+        const { users, count } = await User.adminFindUsers(adminUserId, 0, 10);
         expect(users).toHaveLength(2);
         expect(users.map(u => u.username).sort()).toEqual([adminUsername, username].sort());
         expect(count).toBe(2);
       });
       test('Respects limit', async () => {
-        const { users, count } = await User.adminFindUsers(adminJwt, 0, 1);
+        const { users, count } = await User.adminFindUsers(adminUserId, 0, 1);
         expect(users).toHaveLength(1);
         expect(users[0]?.username).toBe(adminUsername);
         expect(count).toBe(2);
       });
       test('Respects offset', async () => {
-        const all = await User.adminFindUsers(adminJwt, 0, 10);
-        const rest = await User.adminFindUsers(adminJwt, 1, 10);
+        const all = await User.adminFindUsers(adminUserId, 0, 10);
+        const rest = await User.adminFindUsers(adminUserId, 1, 10);
         expect(all.count).toBe(2);
         expect(rest.users).toHaveLength(1);
         expect(rest.count).toBe(2);
         expect(all.users.map(u => u.id)).toContain(rest.users[0]!.id);
       });
       test('Invalid offset or limit', async () => {
-        await expect(User.adminFindUsers(adminJwt, -1, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, 0, 0)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, 0, 101)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, 1.5, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, 0, 1.5)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, -1.5, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
-        await expect(User.adminFindUsers(adminJwt, 0, -1.5)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, -1, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, 0, 0)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, 0, 101)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, 1.5, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, 0, 1.5)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, -1.5, 10)).rejects.toThrow(InvalidOffsetOrLimitError);
+        await expect(User.adminFindUsers(adminUserId, 0, -1.5)).rejects.toThrow(InvalidOffsetOrLimitError);
       });
       test('Returns empty list when offset exceeds user count', async () => {
-        const result = await User.adminFindUsers(adminJwt, 10, 10);
+        const result = await User.adminFindUsers(adminUserId, 10, 10);
         expect(result.users).toEqual([]);
         expect(result.count).toBe(2);
       });
-      test('Fail with invalid JWT', async () => {
-        await expect(User.adminFindUsers('invalidJWT', 0, 10)).rejects.toThrow(InvalidJWTError);
+      test('Fail with invalid UserId', async () => {
+        await expect(User.adminFindUsers('invalidUserId', 0, 10)).rejects.toThrow(InvalidUserIdError);
       });
-      test('Fail when JWT user no longer exists', async () => {
+      test('Fail when userID no longer exists', async () => {
         await UserRepository.deleteById(regularUserId);
-        await expect(User.adminFindUsers(regularJwt, 0, 10)).rejects.toThrow(UserNotFoundError);
+        await expect(User.adminFindUsers(regularUserId, 0, 10)).rejects.toThrow(InvalidUserIdError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminFindUsers(regularJwt, 0, 10)).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminFindUsers(regularUserId, 0, 10)).rejects.toThrow(ForbiddenError);
       });
     });
 
     describe('adminSearchUsers', () => {
       test('Admin can search for a partial username', async () => {
-        const { users } = await User.adminSearchUsers(adminJwt, 'stuser');
+        const { users } = await User.adminSearchUsers(adminUserId, 'stuser');
         expect(users.map(u => u.id)).toEqual([regularUserId]);
         expect(users[0]?.username).toBe(username);
       });
       test('Returns all users matching the query', async () => {
-        const { users } = await User.adminSearchUsers(adminJwt, 'user123');
+        const { users } = await User.adminSearchUsers(adminUserId, 'user123');
         expect(users.map(u => u.username).sort()).toEqual([adminUsername, username].sort());
       });
       test('Fail with query shorter than 3 characters', async () => {
-        await expect(User.adminSearchUsers(adminJwt, 'us')).rejects.toThrow(InvalidQueryError);
+        await expect(User.adminSearchUsers(adminUserId, 'us')).rejects.toThrow(InvalidQueryError);
       });
       test('Returns no users when no username matches', async () => {
-        await expect(User.adminSearchUsers(adminJwt, 'missing')).resolves.toEqual({ users: [] });
+        await expect(User.adminSearchUsers(adminUserId, 'missing')).resolves.toEqual({ users: [] });
       });
       test('Searches usernames rather than emails', async () => {
-        await expect(User.adminSearchUsers(adminJwt, '@example.com')).resolves.toEqual({ users: [] });
+        await expect(User.adminSearchUsers(adminUserId, '@example.com')).resolves.toEqual({ users: [] });
       });
       test('Fail with empty query', async () => {
-        await expect(User.adminSearchUsers(adminJwt, '')).rejects.toThrow(InvalidQueryError);
+        await expect(User.adminSearchUsers(adminUserId, '')).rejects.toThrow(InvalidQueryError);
       });
-      test('Fail with invalid JWT', async () => {
-        await expect(User.adminSearchUsers('invalidJWT', 'user')).rejects.toThrow(InvalidJWTError);
+      test('Fail with invalid UserId', async () => {
+        await expect(User.adminSearchUsers('invalidUserId', 'user')).rejects.toThrow(InvalidUserIdError);
       });
-      test('Fail when JWT user no longer exists', async () => {
+      test('Fail when userId no longer exists', async () => {
         await UserRepository.deleteById(regularUserId);
-        await expect(User.adminSearchUsers(regularJwt, 'user')).rejects.toThrow(UserNotFoundError);
+        await expect(User.adminSearchUsers(regularUserId, 'user')).rejects.toThrow(InvalidUserIdError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminSearchUsers(regularJwt, 'user')).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminSearchUsers(regularUserId, 'user')).rejects.toThrow(ForbiddenError);
       });
     });
 
     describe('adminDeleteUser', () => {
       test('Admin can delete a user', async () => {
-        await expect(User.adminDeleteUser(adminJwt, regularUserId)).resolves.toEqual({ user: expect.any(Object) });
+        await expect(User.adminDeleteUser(adminUserId, regularUserId)).resolves.toEqual({ user: expect.any(Object) });
         expect(await UserRepository.findOneById(regularUserId)).toBeNull();
-        const { users, count } = await User.adminFindUsers(adminJwt, 0, 10);
+        const { users, count } = await User.adminFindUsers(adminUserId, 0, 10);
         expect(users.map(u => u.username)).toEqual([adminUsername]);
         expect(count).toBe(1);
       });
       test('Deleting a non-existent user does not throw', async () => {
         await expect(
-          User.adminDeleteUser(adminJwt, '00000000-0000-0000-0000-000000000000')
+          User.adminDeleteUser(adminUserId, '00000000-0000-0000-0000-000000000000')
         ).resolves.toEqual({ user: null });
-        const { users, count } = await User.adminFindUsers(adminJwt, 0, 10);
+        const { users, count } = await User.adminFindUsers(adminUserId, 0, 10);
         expect(users).toHaveLength(2);
         expect(count).toBe(2);
       });
-      test('Fail with invalid JWT', async () => {
-        await expect(User.adminDeleteUser('invalidJWT', regularUserId)).rejects.toThrow(InvalidJWTError);
+      test('Fail with invalid UserId', async () => {
+        const invalidUserId = randomUUID();
+        await expect(User.adminDeleteUser(invalidUserId, regularUserId)).rejects.toThrow(UserNotFoundError);
         expect(await UserRepository.findOneById(regularUserId)).not.toBeNull();
       });
-      test('Fail when JWT user no longer exists', async () => {
+      test('Fail when userId no longer exists', async () => {
         await UserRepository.deleteById(regularUserId);
-        await expect(User.adminDeleteUser(regularJwt, regularUserId)).rejects.toThrow(UserNotFoundError);
+        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(UserNotFoundError);
       });
       test('Fail for non-admin user', async () => {
-        await expect(User.adminDeleteUser(regularJwt, regularUserId)).rejects.toThrow(InvalidRoleError);
+        await expect(User.adminDeleteUser(regularUserId, regularUserId)).rejects.toThrow(ForbiddenError);
         expect(await UserRepository.findOneById(regularUserId)).not.toBeNull();
       });
     });
@@ -881,8 +881,8 @@ describe('User Model Tests', () => {
       const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
       await User.createNewUser(username, email, code, password);
-      const { jwt } = await User.createUserAuthentication(username, password);
-      return jwt;
+      const { userId } = await User.getUserWithUsernamePassword(username, password);
+      return userId;
     };
 
     beforeEach(async () => {
@@ -915,19 +915,19 @@ describe('User Model Tests', () => {
       );
     });
     test('Invalid new password on update is not in the message', async () => {
-      const jwt = await createTestUser();
-      await expectNoLeak(User.updatePassword(password, badPassword, jwt), InvalidPasswordError, badPassword, password);
+      const userId = await createTestUser();
+      await expectNoLeak(User.updatePassword(password, badPassword, userId), InvalidPasswordError, badPassword, password);
     });
     test('Wrong old password on update is not in the message', async () => {
-      const jwt = await createTestUser();
-      await expectNoLeak(User.updatePassword('WrongOld!123', 'NewPassword!123', jwt), InvalidPasswordError, 'WrongOld!123', 'NewPassword!123');
+      const userId = await createTestUser();
+      await expectNoLeak(User.updatePassword('WrongOld!123', 'NewPassword!123', userId), InvalidPasswordError, 'WrongOld!123', 'NewPassword!123');
     });
     test('Unknown username at login is not in the message', async () => {
-      await expectNoLeak(User.createUserAuthentication('ghostuser', password), InvalidCredentialsError, 'ghostuser', password);
+      await expectNoLeak(User.getUserWithUsernamePassword('ghostuser', password), InvalidCredentialsError, 'ghostuser', password);
     });
     test('Wrong password at login is not in the message', async () => {
       await createTestUser();
-      await expectNoLeak(User.createUserAuthentication(username, 'WrongPass!123'), InvalidCredentialsError, 'WrongPass!123', username);
+      await expectNoLeak(User.getUserWithUsernamePassword(username, 'WrongPass!123'), InvalidCredentialsError, 'WrongPass!123', username);
     });
     test('Unknown email on password reset request is not in the message', async () => {
       await expectNoLeak(User.createPasswordResetCode('ghost@example.com'), UserNotFoundError, 'ghost@example.com');

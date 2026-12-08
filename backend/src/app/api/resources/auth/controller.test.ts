@@ -6,7 +6,8 @@ vi.mock("../../../../domain/models/user.js", () => ({
         createPasswordResetCode: vi.fn(), 
         createNewUser: vi.fn(), 
         createEmailVerificationCode: vi.fn(),
-        resetPassword: vi.fn()
+        resetPassword: vi.fn(),
+        getUserWithUsernamePassword: vi.fn()
     }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
@@ -20,7 +21,7 @@ import AuthController from "./controller.js";
 import User from "../../../../domain/models/user.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
-import {TokenService } from "../../../../domain/services/TokenService.js";
+import { TokenService } from "../../../../domain/services/TokenService.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
 import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
@@ -314,5 +315,37 @@ describe("AuthController.resetPassword", () => {
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Password reset successfully" });
         expect(logInfoMock).toHaveBeenCalledWith(`Password reset successfully for user with id: userId123`);
+    });
+});
+
+describe("AuthController.login", () => {
+    function mockLoginRequest(username: string, password: string) {
+        return { body: { username, password } } as Request;
+    }
+
+    function mockLoginResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis(),
+            cookie: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+
+    const getUserWithUsernamePasswordMock = vi.mocked(User.getUserWithUsernamePassword);
+    beforeEach(() => {
+        vi.resetAllMocks();
+        
+    });
+
+    test("Returns 200 and sets JWT cookie if login succeeds", async () => {
+        const req = mockLoginRequest("testUser", "testPassword");
+        const res = mockLoginResponse();
+        getUserWithUsernamePasswordMock.mockResolvedValueOnce({ userId: "userId123" } as never);
+        await AuthController.login(req, res);
+        expect(getUserWithUsernamePasswordMock).toHaveBeenCalledWith("testUser", "testPassword");
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.cookie).toHaveBeenCalledWith("jwt", expect.any(String), { httpOnly: true });
+        expect(res.json).toHaveBeenCalledWith({ message: "Authentication successful" });
     });
 });

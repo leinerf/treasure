@@ -2,6 +2,7 @@ import { type Request, type Response } from "express";
 import User from "../../../../domain/models/user.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
+import { TokenService } from "../../../../domain/services/TokenService.js";
 import { InvalidEntryError } from "../../../../domain/errors/InvalidEntryError.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 
@@ -24,8 +25,8 @@ class AuthController {
 
     public static async login(req: Request, res: Response): Promise<Response> {
         const { username, password } = req.body;
-        const { jwt } = await User.createUserAuthentication(username, password);
-        
+        const { userId } = await User.getUserWithUsernamePassword(username, password);
+        const jwt = TokenService.jwtEncrypt({ userId }); 
         return res.status(200).cookie("jwt", jwt, { httpOnly: true }).json({ message: "Authentication successful" });
     }
 
