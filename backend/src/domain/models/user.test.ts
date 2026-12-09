@@ -142,7 +142,7 @@ describe('User Model Tests', () => {
 
       // Manually expire the email verification code
       emailCode.expiresAt = new Date(Date.now() - 1000);
-      const updatedEmailCode = await EmailVerificationRepository.updateById(emailCode.id, emailCode);
+      await EmailVerificationRepository.updateById(emailCode.id, emailCode);
       await expect(User.createNewUser(username, email, code, password)).rejects.toThrow(InvalidEmailVerificationError);
     });
     test('Fail the same with unregistered email and registered email with invalid code', async () => {
@@ -246,7 +246,7 @@ describe('User Model Tests', () => {
       // Clean up any existing users and email verification codes after each test
       await cleanUpTestDB();
     });
-    test('Successfully get user with valid JWT', async () => {
+    test('Successfully get user with valid username and password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
       expect(userId).toBeDefined();
       if(!userId) {
@@ -606,7 +606,7 @@ describe('User Model Tests', () => {
     test('Fail to reset password with expired code', async () => {
       // Simulate code expiration
       passwordResetCode.expiresAt = new Date(Date.now() - 1000); // Set expiration to 1 second in the past
-      const updatedPasswordResetCode = await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
+      await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
       await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
@@ -623,7 +623,7 @@ describe('User Model Tests', () => {
       await expect(User.resetPassword(password, nonHashedCode)).rejects.toThrow(InvalidPasswordError);
     });
     test('Fail to reset password after successful reset', async () => {
-      const { passwordResetCode, code } = await User.createPasswordResetCode(email);
+      const { code } = await User.createPasswordResetCode(email);
       const newPassword = 'newPassword!123';
       await User.resetPassword(newPassword, code);
       await expect(User.resetPassword('anotherNewPassword!123', code)).rejects.toThrow(InvalidPasswordResetCodeError);
@@ -724,7 +724,6 @@ describe('User Model Tests', () => {
     const adminUsername = 'adminuser123';
     const adminEmail = 'admin@example.com';
     let adminUserId: string;
-    let regularJwt: string;
     let regularUserId: string;
 
     const createUser = async (name: string, mail: string) => {
@@ -738,7 +737,7 @@ describe('User Model Tests', () => {
       await cleanUpTestDB();
       const admin = await createUser(adminUsername, adminEmail);
       await UserRepository.updateById(admin.id, { role: Role.Admin });
-      const regular = await createUser(username, email);
+      await createUser(username, email);
       adminUserId = (await User.getUserWithUsernamePassword(adminUsername, password)).userId;
       regularUserId = (await User.getUserWithUsernamePassword(username, password)).userId;
     });

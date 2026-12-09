@@ -5,7 +5,7 @@ import LoggingService from "../../../../domain/services/loggingService.js";
 import { TokenService } from "../../../../domain/services/TokenService.js";
 import { InvalidEntryError } from "../../../../domain/errors/InvalidEntryError.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
-
+import { config } from "../../../../config.js";
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
@@ -26,12 +26,18 @@ class AuthController {
     public static async login(req: Request, res: Response): Promise<Response> {
         const { username, password } = req.body;
         const { userId } = await User.getUserWithUsernamePassword(username, password);
-        const jwt = TokenService.jwtEncrypt({ userId }); 
-        return res.status(200).cookie("jwt", jwt, { httpOnly: true }).json({ message: "Authentication successful" });
+        const accessToken = TokenService.accessTokenEncrypt({ userId });
+        const refreshToken = TokenService.refreshTokenEncrypt({ userId }); 
+        return res.status(200).cookie("refreshToken", refreshToken, { 
+            httpOnly: true, 
+            secure: config.env === "production", 
+            sameSite: "strict", // Ensures the cookie is only sent in a first-party context. If OAuth or cross-site requests are used, this may need to be adjusted to "lax".
+            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
+        }).json({ accessToken, message: "Authentication successful" });
     }
 
     public static async logout(req: Request, res: Response): Promise<Response> {
-        res.clearCookie("jwt");
+        res.clearCookie("refreshToken");
         return res.status(200).json({ message: "Authentication cleared successfully" });
     }
 
