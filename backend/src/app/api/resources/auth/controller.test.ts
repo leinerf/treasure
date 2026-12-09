@@ -16,6 +16,9 @@ vi.mock("../../../../domain/services/emailService.js", () => ({
 vi.mock("../../../../domain/services/loggingService.js", () => ({
     default: { error: vi.fn(), info: vi.fn(), debug: vi.fn() }
 }));
+vi.mock("../../../../config.js", () => ({
+    config: { env: "test", access_token_secret: "test_secret", refresh_token_secret: "test_refresh_secret" }
+}));
 
 import AuthController from "./controller.js";
 import User from "../../../../domain/models/user.js";
@@ -26,6 +29,7 @@ import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.j
 import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
 import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
 import { Role } from "../../../../domain/models/entity/User.js";
+import { config } from "../../../../config.js";
 
 
 const createPasswordResetCode = vi.mocked(User.createPasswordResetCode);
@@ -319,6 +323,10 @@ describe("AuthController.resetPassword", () => {
 });
 
 describe("AuthController.login", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        config.env = "test";
+    });
     function mockLoginRequest(username: string, password: string) {
         return { body: { username, password } } as Request;
     }
@@ -333,19 +341,61 @@ describe("AuthController.login", () => {
     }
 
     const getUserWithUsernamePasswordMock = vi.mocked(User.getUserWithUsernamePassword);
-    beforeEach(() => {
-        vi.resetAllMocks();
-        
-    });
-
-    test("Returns 200 and sets JWT cookie if login succeeds", async () => {
+    
+    test("Returns 200 and sets refreshToken cookie and sets secure to true if login succeeds production", async () => {
         const req = mockLoginRequest("testUser", "testPassword");
         const res = mockLoginResponse();
+        config.env = "production";
         getUserWithUsernamePasswordMock.mockResolvedValueOnce({ userId: "userId123" } as never);
         await AuthController.login(req, res);
         expect(getUserWithUsernamePasswordMock).toHaveBeenCalledWith("testUser", "testPassword");
         expect(res.status).toHaveBeenCalledWith(200);
-        expect(res.cookie).toHaveBeenCalledWith("jwt", expect.any(String), { httpOnly: true });
-        expect(res.json).toHaveBeenCalledWith({ message: "Authentication successful" });
+        expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), { 
+            httpOnly: true, 
+            secure: true, 
+            sameSite: "strict",
+            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
+        });
+    });
+    test("Returns 200 and sets refreshToken cookie and sets secure to false if login succeeds test", async () => {
+        const req = mockLoginRequest("testUser", "testPassword");
+        const res = mockLoginResponse();
+        config.env = "test";
+        getUserWithUsernamePasswordMock.mockResolvedValueOnce({ userId: "userId123" } as never);
+        await AuthController.login(req, res);
+        expect(getUserWithUsernamePasswordMock).toHaveBeenCalledWith("testUser", "testPassword");
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), { 
+            httpOnly: true, 
+            secure: false, 
+            sameSite: "strict",
+            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
+        });
+    });
+});
+
+describe("AuthController.logout", () => {
+    function mockLogoutRequest() {
+        return {} as Request;
+    }
+
+    function mockLogoutResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis(),
+            clearCookie: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+
+    test("Returns 200 and clears refreshToken cookie if logout succeeds", async () => {
+        const req = mockLogoutRequest();
+        const res = mockLogoutResponse();
+        await AuthController.logout(req, res);
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken");
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Authentication cleared successfully" });
     });
 });

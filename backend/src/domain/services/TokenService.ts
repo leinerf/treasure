@@ -22,12 +22,28 @@ export class TokenService {
         return crypto.createHash('sha256').update(message).digest('hex');
     }
 
-    public static jwtEncrypt(payload: Record<string, unknown>): string {
-        return jwt.sign(payload, config.jwt_secret_key, { expiresIn: "1h", algorithm: "HS256" });
+    public static tokenEncrypt(payload: Record<string, unknown>, secret: string, options: jwt.SignOptions ): string {
+        return jwt.sign(payload, secret, { ...options, algorithm: "HS256" });
     }
 
-    public static jwtDecrypt(token: string): Record<string, unknown> {
-        const decoded = jwt.verify(token, config.jwt_secret_key, { algorithms: ["HS256"] }) as Record<string, unknown>;
+    public static tokenDecrypt(token: string, secret: string ): Record<string, unknown> {
+        const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] }) as Record<string, unknown>;
         return decoded;
+    }
+
+    public static accessTokenEncrypt(payload: Record<string, unknown>): string {
+        return TokenService.tokenEncrypt(payload, config.access_token_secret, { expiresIn: "15m" });
+    }
+
+    public static accessTokenDecrypt(token: string): Record<string, unknown> {
+        return TokenService.tokenDecrypt(token, config.access_token_secret);
+    }
+
+    public static refreshTokenEncrypt(payload: Record<string, unknown>): string {
+        return TokenService.tokenEncrypt(payload, config.refresh_token_secret, { expiresIn: "7d" });
+    }
+
+    public static refreshTokenDecrypt(token: string): Record<string, unknown> {
+        return TokenService.tokenDecrypt(token, config.refresh_token_secret);
     }
 }

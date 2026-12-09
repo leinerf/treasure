@@ -25,9 +25,6 @@ if(!process.env.GMAIL_ADDRESS) {
 if(!process.env.GMAIL_APP_PASSWORD) {
     throw new Error('GMAIL_APP_PASSWORD is not defined');
 }
-if(!process.env.JWT_SECRET_KEY) {
-    throw new Error('JWT_SECRET_KEY is not defined');
-}
 if(!process.env.SALT_ROUNDS) {
     throw new Error('SALT_ROUNDS is not defined');
 }
@@ -67,6 +64,14 @@ if(!process.env.RESET_PASSWORD_URL) {
     throw new Error('RESET_PASSWORD_URL is not defined');
 }
 
+if(!process.env.ACCESS_TOKEN_SECRET) {
+    throw new Error('ACCESS_TOKEN_SECRET is not defined');
+}
+
+if(!process.env.REFRESH_TOKEN_SECRET) {
+    throw new Error('REFRESH_TOKEN_SECRET is not defined');
+}
+
 export const config = {
     env: process.env.NODE_ENV as string,
     api_host: process.env.API_HOST as string,
@@ -75,7 +80,6 @@ export const config = {
     api_img_dir: process.env.API_IMG_DIR as string,
     gmail_address: process.env.GMAIL_ADDRESS as string,
     gmail_app_password: process.env.GMAIL_APP_PASSWORD as string,
-    jwt_secret_key: process.env.JWT_SECRET_KEY as string,
     salt_rounds: Number(process.env.SALT_ROUNDS),
     db_host: process.env.DB_HOST as string,
     db_port: Number(process.env.DB_PORT),
@@ -88,4 +92,6 @@ export const config = {
     aws_s3_region: process.env.AWS_REGION as string,
     verification_code_secret: process.env.VERIFICATION_CODE_SECRET as string,
     reset_password_url: process.env.RESET_PASSWORD_URL as string,
+    access_token_secret: process.env.ACCESS_TOKEN_SECRET as string,
+    refresh_token_secret: process.env.REFRESH_TOKEN_SECRET as string,
 };

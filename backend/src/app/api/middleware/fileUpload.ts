@@ -20,7 +20,6 @@ const storage = multer.diskStorage({
         cb(null, uploadToServerDest(userId));
     },
     filename: (req, file, cb) => {
-        const userId = getUserId(req.res!);
         cb(null, `${new Date().getTime()}-${file.originalname}`);
     }
 });
