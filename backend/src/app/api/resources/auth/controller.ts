@@ -1,11 +1,15 @@
 import { type Request, type Response } from "express";  
-import User from "../../../../domain/models/user.js";
+import User from "../../../../domain/models/User.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { TokenService } from "../../../../domain/services/TokenService.js";
 import { InvalidEntryError } from "../../../../domain/errors/InvalidEntryError.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
+import { Session } from "../../../../domain/models/Session.js";
 import { config } from "../../../../config.js";
+import jwt from "jsonwebtoken";
+import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
+import { type CookieOptions } from "express";
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
@@ -27,18 +31,51 @@ class AuthController {
         const { username, password } = req.body;
         const { userId } = await User.getUserWithUsernamePassword(username, password);
         const accessToken = TokenService.accessTokenEncrypt({ userId });
-        const refreshToken = TokenService.refreshTokenEncrypt({ userId }); 
-        return res.status(200).cookie("refreshToken", refreshToken, { 
-            httpOnly: true, 
-            secure: config.env === "production", 
-            sameSite: "strict", // Ensures the cookie is only sent in a first-party context. If OAuth or cross-site requests are used, this may need to be adjusted to "lax".
-            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
-        }).json({ accessToken, message: "Authentication successful" });
+        const { refreshToken } = await Session.createSession(userId);
+        const options = AuthController.httpOnlyCookieOptions();
+        return res.status(200).cookie("refreshToken", refreshToken, options).json({ accessToken, message: "Authentication successful" });
     }
 
     public static async logout(req: Request, res: Response): Promise<Response> {
-        res.clearCookie("refreshToken");
-        return res.status(200).json({ message: "Authentication cleared successfully" });
+        try {
+            const refreshToken = req.cookies.refreshToken;
+            if (!refreshToken) {
+                return res.status(200).json({ message: "Logout successful" });
+            }
+            const { sessionId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, exp: number };
+            await Session.revokeSession(sessionId)
+        } catch (error) {
+            if(error instanceof jwt.JsonWebTokenError) {
+                LoggingService.warn(`Invalid refresh token during logout: ${error}`);
+            } else {
+                LoggingService.error(`error during logout: ${error}`);
+            }
+        }
+        res.clearCookie("refreshToken", AuthController.httpOnlyCookieOptions());
+        return res.status(200).json({ message: "Logout successful" });
+    }
+
+    public static async rotateSession(req: Request, res: Response): Promise<Response> {
+        try {
+            const refreshToken = req.cookies.refreshToken;
+            if (!refreshToken) {
+                return res.status(401).json({ message: "Authentication required" });
+            }
+            const { sessionId, sessionVersion, userId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, userId: string, exp: number };
+            const { refreshToken: newRefreshToken, gracePeriod } = await Session.rotateSession(sessionId, sessionVersion);
+            if(gracePeriod) {
+                LoggingService.info(`Session rotated within grace period: ${gracePeriod}`);
+                return res.status(409).json({ message: "Session rotated within grace period" });
+            }
+            const accessToken = TokenService.accessTokenEncrypt({ userId });
+            const options = AuthController.httpOnlyCookieOptions();
+            return res.status(200).cookie("refreshToken", newRefreshToken, options).json({ accessToken, message: "Session rotated successfully" });
+        } catch (error) {
+            if(error instanceof jwt.JsonWebTokenError) {
+                throw new SessionRotateError("Invalid refresh token");
+            }
+            throw error
+        }
     }
 
     public static async createPasswordReset(req: Request, res: Response): Promise<Response> {
@@ -68,6 +105,16 @@ class AuthController {
 
         LoggingService.info(`Password reset successfully for user with id: ${user.id}`);
         return res.status(200).json({ message: "Password reset successfully" });
+    }
+
+    private static httpOnlyCookieOptions() {
+        return {
+            httpOnly: true,
+            path: "/api/auth/",
+            secure: config.env === "production",
+            sameSite: "strict" as CookieOptions["sameSite"],
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        };
     }
 }
 

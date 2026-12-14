@@ -35,6 +35,11 @@ const resource = {
             path: "/logout",
             method: "post",
             controller: AuthController.logout,
+        },
+        {
+            path: "/refresh",
+            method: "post",
+            controller: AuthController.rotateSession,
         }
     ]
 };

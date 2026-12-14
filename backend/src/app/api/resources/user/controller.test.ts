@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { Request, Response } from "express";
 
-vi.mock("../../../../domain/models/user.js", () => ({
+vi.mock("../../../../domain/models/User.js", () => ({
     default: { updateEmail: vi.fn(), getUser: vi.fn() }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
@@ -12,7 +12,7 @@ vi.mock("../../../../domain/services/loggingService.js", () => ({
 }));
 
 import UserController from "./controller.js";
-import User from "../../../../domain/models/user.js";
+import User from "../../../../domain/models/User.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { Role } from "../../../../domain/models/entity/User.js";

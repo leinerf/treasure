@@ -18,29 +18,33 @@ import { PasswordReset } from "../schema/PasswordReset.js";
 
 export class UserRepository extends AbstractUserRepository {
     public static override async findOneByEmail(email: string): Promise<UserEntity | null> {
-        return UserRepository.findOne({ email: [email, Comparison.equal] });
+        return await UserRepository.findOne({ email: [email, Comparison.equal] });
     }
 
     public static override async findOneByUsername(username: string): Promise<UserEntity | null> {
-        return UserRepository.findOne({ username: [username, Comparison.equal] });
+        return await UserRepository.findOne({ username: [username, Comparison.equal] });
     }
 
     public static override async findOneByUsernameAndEmail(username: string, email: string): Promise<UserEntity | null> {
-        return UserRepository.findOne({ username: [username, Comparison.equal], email: [email, Comparison.equal] });
+        return await UserRepository.findOne({ username: [username, Comparison.equal], email: [email, Comparison.equal] });
     }
 
     public static override async searchUsers(query: string, field: keyof UserEntity): Promise<UserEntity[]> {
-        return db.select(UserRepository.buildReturning()).from(User).where(
+        return await db.select(UserRepository.buildReturning()).from(User).where(
             like(User[field], `%${query}%`)
         );
     }
 
     public static override async findOneById(id: string): Promise<UserEntity | null> {
-        return UserRepository.findOne({ id: [id, Comparison.equal] });
+        return await UserRepository.findOne({ id: [id, Comparison.equal] });
     }
 
     public static async findOne(args: { [key in keyof UserEntity]?: [string, ComparisonType] }): Promise<UserEntity | null> {
-        return UserRepository.findMany(args).then(users => users[0] || null);
+        const users = await UserRepository.findMany(args);
+        if(users[0]){
+            return users[0];
+        }
+        return null;
     }
 
     public static async findMany(args: { [key in keyof UserEntity]?: [string, ComparisonType] }): Promise<UserEntity[]> {
@@ -56,7 +60,7 @@ export class UserRepository extends AbstractUserRepository {
     }
 
     public static override async findUsers(offset: number, limit: number): Promise<UserEntity[]> {
-        return db.select(UserRepository.buildReturning()).from(User).orderBy(asc(User.username)).offset(offset).limit(limit);
+        return await db.select(UserRepository.buildReturning()).from(User).orderBy(asc(User.username)).offset(offset).limit(limit);
     }
 
     public static override async count(): Promise<number> {

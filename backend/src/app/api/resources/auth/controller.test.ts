@@ -1,7 +1,10 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import type { Request, Response } from "express";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import type { CookieOptions, Request, Response } from "express";
 
-vi.mock("../../../../domain/models/user.js", () => ({
+vi.mock("../../../../domain/models/Session.js", () => ({
+    Session: { createSession: vi.fn(), rotateSession: vi.fn(), getSession: vi.fn(), revokeSession: vi.fn() }
+}));
+vi.mock("../../../../domain/models/User.js", () => ({
     default: { 
         createPasswordResetCode: vi.fn(), 
         createNewUser: vi.fn(), 
@@ -14,23 +17,26 @@ vi.mock("../../../../domain/services/emailService.js", () => ({
     default: { sendPasswordResetEmail: vi.fn(), sendVerificationEmail: vi.fn() }
 }));
 vi.mock("../../../../domain/services/loggingService.js", () => ({
-    default: { error: vi.fn(), info: vi.fn(), debug: vi.fn() }
+    default: { error: vi.fn(), info: vi.fn(), debug: vi.fn(), warn: vi.fn() }
 }));
 vi.mock("../../../../config.js", () => ({
     config: { env: "test", access_token_secret: "test_secret", refresh_token_secret: "test_refresh_secret" }
 }));
 
 import AuthController from "./controller.js";
-import User from "../../../../domain/models/user.js";
+import User from "../../../../domain/models/User.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { TokenService } from "../../../../domain/services/TokenService.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 import { InvalidEmailError } from "../../../../domain/errors/InvalidEmailError.js";
 import { PasswordResetCodeNotFoundError } from "../../../../domain/errors/PasswordResetCodeNotFound.js";
+import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
 import { Role } from "../../../../domain/models/entity/User.js";
 import { config } from "../../../../config.js";
-
+import { Session } from "../../../../domain/models/Session.js";
+import { randomUUID } from "node:crypto";
+import jwt from "jsonwebtoken";
 
 const createPasswordResetCode = vi.mocked(User.createPasswordResetCode);
 const sendPasswordResetEmail = vi.mocked(EmailService.sendPasswordResetEmail);
@@ -49,6 +55,16 @@ function mockResponse() {
         json: vi.fn().mockReturnThis()
     };
     return res as typeof res & Response;
+}
+
+function expectedCookieOptions() {
+    return {
+        httpOnly: true,
+        path: "/api/auth/",
+        secure: config.env === "production",
+        sameSite: "strict" as CookieOptions["sameSite"],
+        maxAge: 7 * 24 * 60 * 60 * 1000
+    };
 }
 
 function knownEmail(code = TokenService.generateRandomToken()) {
@@ -341,38 +357,33 @@ describe("AuthController.login", () => {
     }
 
     const getUserWithUsernamePasswordMock = vi.mocked(User.getUserWithUsernamePassword);
-    
+    const createSessionMock = vi.mocked(Session.createSession);
+
     test("Returns 200 and sets refreshToken cookie and sets secure to true if login succeeds production", async () => {
         const req = mockLoginRequest("testUser", "testPassword");
         const res = mockLoginResponse();
         config.env = "production";
         getUserWithUsernamePasswordMock.mockResolvedValueOnce({ userId: "userId123" } as never);
+        createSessionMock.mockResolvedValueOnce({ refreshToken: "refreshToken123" } as never);
         await AuthController.login(req, res);
         expect(getUserWithUsernamePasswordMock).toHaveBeenCalledWith("testUser", "testPassword");
+        expect(createSessionMock).toHaveBeenCalledWith("userId123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
-        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), { 
-            httpOnly: true, 
-            secure: true, 
-            sameSite: "strict",
-            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
-        });
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedCookieOptions());
     });
     test("Returns 200 and sets refreshToken cookie and sets secure to false if login succeeds test", async () => {
         const req = mockLoginRequest("testUser", "testPassword");
         const res = mockLoginResponse();
         config.env = "test";
         getUserWithUsernamePasswordMock.mockResolvedValueOnce({ userId: "userId123" } as never);
+        createSessionMock.mockResolvedValueOnce({ refreshToken: "refreshToken123" } as never);
         await AuthController.login(req, res);
         expect(getUserWithUsernamePasswordMock).toHaveBeenCalledWith("testUser", "testPassword");
+        expect(createSessionMock).toHaveBeenCalledWith("userId123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
-        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), { 
-            httpOnly: true, 
-            secure: false, 
-            sameSite: "strict",
-            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in milliseconds
-        });
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedCookieOptions());
     });
 });
 
@@ -390,12 +401,120 @@ describe("AuthController.logout", () => {
         return res as typeof res & Response;
     }
 
-    test("Returns 200 and clears refreshToken cookie if logout succeeds", async () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+    afterEach(() => {
+        vi.clearAllMocks();
+    });
+    
+    test("should return 200 and clear refreshToken cookie if logout succeeds", async () => {
+        const session = { sessionId: randomUUID(), sessionVersion: 1 };
+        const refreshToken = TokenService.refreshTokenEncrypt({
+            sessionId: session.sessionId, 
+            sessionVersion: session.sessionVersion,
+            exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 // 7 days from now
+        });
+        const revokeSessionMock = vi.mocked(Session.revokeSession);
         const req = mockLogoutRequest();
         const res = mockLogoutResponse();
+        req.cookies = { refreshToken };
         await AuthController.logout(req, res);
-        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken");
+        expect(revokeSessionMock).toHaveBeenCalledWith(session.sessionId);
         expect(res.status).toHaveBeenCalledWith(200);
-        expect(res.json).toHaveBeenCalledWith({ message: "Authentication cleared successfully" });
+        expect(res.json).toHaveBeenCalledWith({ message: "Logout successful" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+    });
+
+    test("returns 200 even if jwt error occurs for invalid refresh token", async () => {
+        const req = mockLogoutRequest();
+        const res = mockLogoutResponse();
+        req.cookies = { refreshToken: "refreshToken123" }; // Add this line to mock the presence of the refreshToken cookie
+        await AuthController.logout(req, res)
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Logout successful" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+    });
+    test("should return 200 status if refresh token is missing", async () => {
+        const req = mockLogoutRequest();
+        const res = mockLogoutResponse();
+        req.cookies = {}; // No refreshToken cookie
+        await AuthController.logout(req, res)
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: "Logout successful" });
+        expect(res.clearCookie).not.toHaveBeenCalled();
+    });
+});
+
+describe("AuthController.rotateSession", () => {
+    function mockRotateSessionRequestWithValidToken() {
+        const session = { sessionId: randomUUID(), sessionVersion: 1, userId: randomUUID() };
+        const refreshToken = TokenService.refreshTokenEncrypt({
+            sessionId: session.sessionId, 
+            sessionVersion: session.sessionVersion,
+            userId: session.userId,
+            exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 // 7 days from now
+        });
+        return { cookies: { refreshToken } } as unknown as Request;
+    }
+
+    function mockRotateSessionRequestWithoutToken() {
+        return { cookies: {} } as unknown as Request;
+    }
+
+    function mockRotateSessionResponse() {
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis(),
+            cookie: vi.fn().mockReturnThis()
+        };
+        return res as typeof res & Response;
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+    afterEach(() => {
+        vi.clearAllMocks();
+    });
+    test("should return 200 and set new refreshToken cookie if session rotation succeeds", async () => {
+        const req = mockRotateSessionRequestWithValidToken();
+        const res = mockRotateSessionResponse();
+        const rotateSessionMock = vi.mocked(Session.rotateSession);
+        rotateSessionMock.mockResolvedValue({ refreshToken: "newRefreshToken", gracePeriod: false });
+        await AuthController.rotateSession(req, res);
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", "newRefreshToken", expect.any(Object));
+        expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Session rotated successfully" });
+    });
+    test("should return 409 and indicate session rotated within grace period and not clear refresh session cookie", async () => {
+        const req = mockRotateSessionRequestWithValidToken();
+        const res = mockRotateSessionResponse();
+        const rotateSessionMock = vi.mocked(Session.rotateSession);
+        rotateSessionMock.mockResolvedValue({ refreshToken: "", gracePeriod: true });
+        await AuthController.rotateSession(req, res);
+        expect(res.status).toHaveBeenCalledWith(409);
+        expect(res.json).toHaveBeenCalledWith({ message: "Session rotated within grace period" });
+    });
+    test("should return 401 if refresh token is missing", async () => {
+        const req = mockRotateSessionRequestWithoutToken();
+        const res = mockRotateSessionResponse();
+        await AuthController.rotateSession(req, res);
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(res.json).toHaveBeenCalledWith({ message: "Authentication required" });
+    });
+    test("should throw SessionRotateError if refresh token is invalid", async () => {
+        const req = mockRotateSessionRequestWithoutToken();
+        req.cookies.refreshToken = "invalidToken";
+        const res = mockRotateSessionResponse();
+        expect(Session.rotateSession).not.toHaveBeenCalled()
+        await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
+    });
+    test("should throw SessionRotate Error if token is signed with wrong secret", async () => {
+        const req = mockRotateSessionRequestWithoutToken();
+        req.cookies.refreshToken = jwt.sign({ sessionId: "sessionId", sessionVersion: 1, userId: "userId" }, "wrongSecret");
+        const res = mockRotateSessionResponse();
+        expect(Session.rotateSession).not.toHaveBeenCalled()
+        await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
     });
 });

@@ -380,8 +380,6 @@ class User {
         const user = await UserRepository.deleteById(userIdToDelete);
         return { user };
     }
-    
-
     private static requireAdminRole(user: UserEntity): void {
         if(user.role !== Role.Admin){
             throw new ForbiddenError();

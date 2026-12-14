@@ -1,5 +1,5 @@
 import { type Request, type Response } from "express";  
-import User from "../../../../domain/models/user.js";
+import User from "../../../../domain/models/User.js";
 import type { User as UserEntity } from "../../../../domain/models/entity/User.js";
 import type { PhotoMetadata } from "../../../../domain/models/entity/PhotoMetadata.js"; 
 import fs from "fs";
