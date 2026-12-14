@@ -111,12 +111,12 @@ describe("Session.rotateSession", () => {
             throw new Error("Failed to create test user");
         }
         user = created_user;
-        vi.clearAllTimers();
+        vi.useRealTimers();
     });
     afterEach(async () => {
         await SessionRepository.deleteAll();
         await UserRepository.deleteAll();
-        vi.clearAllTimers();
+        
         vi.useRealTimers();
     });
     it("should rotate a session and return a new refresh token", async () => {

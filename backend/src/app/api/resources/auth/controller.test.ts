@@ -473,9 +473,11 @@ describe("AuthController.rotateSession", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.useRealTimers()
     });
     afterEach(() => {
         vi.clearAllMocks();
+        vi.useRealTimers();
     });
     test("should return 200 and set new refreshToken cookie if session rotation succeeds", async () => {
         const req = mockRotateSessionRequestWithValidToken();
@@ -507,14 +509,21 @@ describe("AuthController.rotateSession", () => {
         const req = mockRotateSessionRequestWithoutToken();
         req.cookies.refreshToken = "invalidToken";
         const res = mockRotateSessionResponse();
-        expect(Session.rotateSession).not.toHaveBeenCalled()
         await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
+        expect(Session.rotateSession).not.toHaveBeenCalled()
     });
-    test("should throw SessionRotate Error if token is signed with wrong secret", async () => {
+    test("should throw SessionRotateError if token is signed with wrong secret", async () => {
         const req = mockRotateSessionRequestWithoutToken();
         req.cookies.refreshToken = jwt.sign({ sessionId: "sessionId", sessionVersion: 1, userId: "userId" }, "wrongSecret");
         const res = mockRotateSessionResponse();
-        expect(Session.rotateSession).not.toHaveBeenCalled()
         await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
+        expect(Session.rotateSession).not.toHaveBeenCalled()
+    });
+    test("should throw SessionRotateError if session is expired", async () => {
+        const req = mockRotateSessionRequestWithValidToken()
+        const res = mockRotateSessionResponse();
+        vi.setSystemTime(new Date(Date.now() + 1000 * 60 * 60 * 24 * 8)); // Move time forward beyond the expiration period
+        await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
+        expect(Session.rotateSession).not.toHaveBeenCalled()
     });
 });
