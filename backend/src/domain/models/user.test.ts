@@ -1,4 +1,4 @@
-import User from './user.js';
+import User from './User.js';
 import { PhotoMetadataNotFoundError } from '../errors/PhotoMetadataNotFoundError.js';
 import { describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import {EmailVerificationRepository} from '../../infra/db/repository/EmailVerificationRepository.js';
@@ -24,6 +24,7 @@ import { TokenService } from '../services/TokenService.js';
 import { randomUUID } from 'node:crypto';
 import { InvalidUserIdError } from '../errors/InvalidUserIdError.js';
 import { ForbiddenError } from '../errors/ForbiddenError.js';
+import { SessionRepository } from '../../infra/db/repository/SessionRepository.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -31,6 +32,7 @@ describe('User Model Tests', () => {
   const password = 'Password!123';
   
   const cleanUpTestDB = async () => {
+    await SessionRepository.deleteAll();
     await EmailVerificationRepository.deleteAll();
     await PasswordResetRepository.deleteAll();
     await PhotoMetadataRepository.deleteAll();

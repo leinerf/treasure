@@ -39,8 +39,11 @@ export class TokenService {
         return TokenService.tokenDecrypt(token, config.access_token_secret);
     }
 
-    public static refreshTokenEncrypt(payload: Record<string, unknown>): string {
-        return TokenService.tokenEncrypt(payload, config.refresh_token_secret, { expiresIn: "7d" });
+    public static refreshTokenEncrypt(payload: Record<string, unknown>, options?: jwt.SignOptions): string {
+        if(payload.exp && !options) {
+            return TokenService.tokenEncrypt(payload, config.refresh_token_secret, {});
+        }
+        return TokenService.tokenEncrypt(payload, config.refresh_token_secret, { expiresIn: "7d", ...options });
     }
 
     public static refreshTokenDecrypt(token: string): Record<string, unknown> {

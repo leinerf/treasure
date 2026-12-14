@@ -5,13 +5,20 @@ import { EntryExistsError } from "../../../../domain/errors/EntryExistsError.js"
 import { EntryNotFoundError } from "../../../../domain/errors/EntryNotFound.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { ForbiddenError } from "../../../../domain/errors/ForbiddenError.js";
+import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
 const errorWrapper =  (fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) => {
     return async function(req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
             return await fn(req, res, next);
         } catch (err) {
-            if (err instanceof InvalidEntryError || err instanceof EntryExistsError || err instanceof EntryNotFoundError) {                    
+            if (
+                err instanceof InvalidEntryError || 
+                err instanceof EntryExistsError || 
+                err instanceof EntryNotFoundError 
+            ) {                    
                 return res.status(400).json({ error: err.message });
+            } else if (err instanceof SessionRotateError) {
+                return res.status(401).json({ error: err.message });
             } else if (err instanceof ForbiddenError) {
                 return res.status(403).json({ error: err.message });
             } else {
