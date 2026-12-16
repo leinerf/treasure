@@ -9,6 +9,7 @@ import { FileService } from "../../../../domain/services/fileService.js";
 import { config } from "../../../../config.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import { getUserId } from "../../middleware/auth.js";
+import { httpOnlyCookieOptions } from "../util/cookieSettings.js";
 
 class UserController {
     public static async getUser(req: Request, res: Response): Promise<Response> {
@@ -30,9 +31,10 @@ class UserController {
     public static async updatePassword(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
         const { oldPassword, newPassword } = req.body;
-        const {user } = await User.updatePassword(oldPassword, newPassword, userId);
+        const { user } = await User.updatePassword(oldPassword, newPassword, userId);
         
         LoggingService.info(`Password updated successfully for user with id: ${user.id}`);
+        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         return res.status(200).json({ user: UserController.filterUser(user), message: "Password updated successfully" });
     }
     
@@ -51,7 +53,8 @@ class UserController {
                 LoggingService.error(`Failed to send email change notification: Unknown error`);
             }
         }
-        // <TODO: AUTH-11 revoke existing refresh tokens for the user after email change>
+
+        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         return res.status(200).json({ user: UserController.filterUser(user), message: "Email updated successfully" });
     }
 

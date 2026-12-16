@@ -54,7 +54,6 @@ export class SessionRepository extends SessionRepositoryAbstract {
     }
 
     public static override async findByUserId(userId: string): Promise<SessionEntity[]> {
-        // Implementation for retrieving all sessions for a given user from the repository
         const result = await db.select().from(Session).where(eq(Session.userId, userId));
         return result;
     }

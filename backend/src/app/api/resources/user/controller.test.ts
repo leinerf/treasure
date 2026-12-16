@@ -1,8 +1,8 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Request, Response } from "express";
 
 vi.mock("../../../../domain/models/User.js", () => ({
-    default: { updateEmail: vi.fn(), getUser: vi.fn() }
+    default: { updateEmail: vi.fn(), getUser: vi.fn(), updatePassword: vi.fn() }
 }));
 vi.mock("../../../../domain/services/emailService.js", () => ({
     default: { sendEmailChangeNotification: vi.fn() }
@@ -13,10 +13,24 @@ vi.mock("../../../../domain/services/loggingService.js", () => ({
 
 import UserController from "./controller.js";
 import User from "../../../../domain/models/User.js";
+import type { User as UserEntity } from "../../../../domain/models/entity/User.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { Role } from "../../../../domain/models/entity/User.js";
 import { randomUUID } from "crypto";
+import { config } from "../../../../config.js";
+import type { CookieOptions } from "express";
+
+function expectedCookieOptions() {
+    return {
+        httpOnly: true,
+        path: "/api/auth/",
+        secure: config.env === "production",
+        sameSite: "strict" as CookieOptions["sameSite"],
+        maxAge: 7 * 24 * 60 * 60 * 1000
+    };
+}
+
 describe("UserController", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -39,7 +53,8 @@ describe("UserController", () => {
             json: vi.fn().mockReturnThis(),
             locals: {
                 userId: userId
-            }
+            },
+            clearCookie: vi.fn().mockReturnThis()
         };
         return res as Response;
     }
@@ -63,12 +78,12 @@ describe("UserController", () => {
         }  as never); 
         
         await UserController.updateEmail(req, res);
-
         expect(updateEmail).toHaveBeenCalledWith("new@example.com", "123456", "password!123", res.locals.userId);
         expect(sendEmailChangeNotification).toHaveBeenCalledWith("old@example.com", "new@example.com");
         expect(logInfo).toHaveBeenCalledWith("Email updated successfully for user with id: userId123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ user: { id: "userId123", username: "testuser", email: "new@example.com", role: Role.User }, message: "Email updated successfully" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
     });
 
     test("should handle email change notification failure gracefully", async () => {
@@ -144,3 +159,41 @@ describe("UserController", () => {
         });
     });
 });
+
+describe("UserController.updatePassword", () => {
+    function mockRequest(): Request { return {
+        body: {
+            oldPassword: "oldPassword!123",
+            newPassword: "newPassword!123",
+        }
+    } as unknown as Request;}
+
+    function mockResponse(): Response {
+        const res: Partial<Response> = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis(),
+            locals: {
+                userId: randomUUID()
+            },
+            clearCookie: vi.fn().mockReturnThis()
+        };
+        return res as Response;
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    test("should clear cookies after password update", async () => {
+        const req = mockRequest();
+        const res = mockResponse();
+        const updatePassword = vi.mocked(User.updatePassword);
+        const user: UserEntity = { id: res.locals.userId!, username: "testuser", email: "test@example.com", password: "hashedPassword", role: Role.User };
+        updatePassword.mockResolvedValueOnce({ user });
+        await UserController.updatePassword(req, res);
+        expect(updatePassword).toHaveBeenCalledWith(req.body.oldPassword, req.body.newPassword, res.locals.userId);
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ user: { id: user.id, username: user.username, email: user.email, role: user.role }, message: "Password updated successfully" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+    });
+})

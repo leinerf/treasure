@@ -154,7 +154,7 @@ class User {
             throw new UserError("Failed to hash new password");
         }
             
-        const updatedUser = await UserRepository.updateById(userId, { password: hashedPassword });
+        const updatedUser = await UserRepository.updatePasswordRevokeSession(userId, hashedPassword);
         if(!updatedUser){
             throw new UserError("Failed to update user with id: " + userId);
         }
@@ -214,7 +214,7 @@ class User {
             throw new UserError("Failed to hash new password for user with id: " + user.id);
         }
         
-        const updatedUser = await UserRepository.updatePasswordAndDeletePasswordResetCode(user.id, hashedPassword, passwordResetCode.id);
+        const updatedUser = await UserRepository.updatePasswordAndDeletePasswordResetCodeAndRevokeSession(user.id, hashedPassword, passwordResetCode.id);
         if(!updatedUser){
             throw new UserError("Failed to update password for user with id: " + user.id);
         }
@@ -251,7 +251,7 @@ class User {
         if(existingEmailUser){
             throw new UserExistsError("Email already taken");
         }
-        const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerification(existingUser.id, newEmail, emailCode.id);
+        const updatedUser = await UserRepository.updateEmailAndDeleteEmailVerificationAndRevokeSession(existingUser.id, newEmail, emailCode.id);
 
         if(!updatedUser){
             throw new UserError("Failed to update email for user with id: " + existingUser.id);

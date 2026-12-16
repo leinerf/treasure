@@ -315,13 +315,15 @@ describe("AuthController.resetPassword", () => {
     function mockResetPasswordResponse() {
         const res = {
             status: vi.fn().mockReturnThis(),
-            json: vi.fn().mockReturnThis()
+            json: vi.fn().mockReturnThis(),
+            clearCookie: vi.fn().mockReturnThis()
         };
         return res as typeof res & Response;
     }
 
     const resetPasswordMock = vi.mocked(User.resetPassword);
     const logInfoMock = vi.mocked(LoggingService.info);
+
     beforeEach(() => {
         vi.resetAllMocks();
     });
@@ -334,6 +336,7 @@ describe("AuthController.resetPassword", () => {
         expect(resetPasswordMock).toHaveBeenCalledWith("newPassword123", "resetCode123")
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Password reset successfully" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
         expect(logInfoMock).toHaveBeenCalledWith(`Password reset successfully for user with id: userId123`);
     });
 });

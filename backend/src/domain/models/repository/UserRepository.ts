@@ -55,11 +55,11 @@ export class UserRepository {
         throw new Error("Method not implemented.");
     }
     /* eslint-disable no-unused-vars */
-    public static async updateEmailAndDeleteEmailVerification(id: string, newEmail: string, emailVerificationId: string): Promise<UserEntity | null>{
+    public static async updateEmailAndDeleteEmailVerificationAndRevokeSession(id: string, newEmail: string, emailVerificationId: string): Promise<UserEntity | null>{
         throw new Error("Method not implemented.");
     }
     /* eslint-disable no-unused-vars */
-    public static async updatePasswordAndDeletePasswordResetCode(id: string, newPassword: string, passwordResetCodeId: string): Promise<UserEntity | null>{
+    public static async updatePasswordAndDeletePasswordResetCodeAndRevokeSession(id: string, newPassword: string, passwordResetCodeId: string): Promise<UserEntity | null>{
         throw new Error("Method not implemented.");
     }
     /* eslint-disable no-unused-vars */
@@ -68,6 +68,10 @@ export class UserRepository {
     }
     /* eslint-disable no-unused-vars */
     public static async deleteAll(): Promise<void>{
+        throw new Error("Method not implemented.");
+    }
+    /* eslint-disable no-unused-vars */
+    public static async updatePasswordRevokeSession(id: string, newPassword: string): Promise<UserEntity | null>{
         throw new Error("Method not implemented.");
     }
 }

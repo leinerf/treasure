@@ -6,10 +6,10 @@ import { TokenService } from "../../../../domain/services/TokenService.js";
 import { InvalidEntryError } from "../../../../domain/errors/InvalidEntryError.js";
 import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.js";
 import { Session } from "../../../../domain/models/Session.js";
-import { config } from "../../../../config.js";
 import jwt from "jsonwebtoken";
 import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
-import { type CookieOptions } from "express";
+import { httpOnlyCookieOptions } from "../util/cookieSettings.js";
+
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
         const { email } = req.body;
@@ -32,7 +32,7 @@ class AuthController {
         const { userId } = await User.getUserWithUsernamePassword(username, password);
         const accessToken = TokenService.accessTokenEncrypt({ userId });
         const { refreshToken } = await Session.createSession(userId);
-        const options = AuthController.httpOnlyCookieOptions();
+        const options = httpOnlyCookieOptions();
         return res.status(200).cookie("refreshToken", refreshToken, options).json({ accessToken, message: "Authentication successful" });
     }
 
@@ -51,7 +51,7 @@ class AuthController {
                 LoggingService.error(`error during logout: ${error}`);
             }
         }
-        res.clearCookie("refreshToken", AuthController.httpOnlyCookieOptions());
+        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         return res.status(200).json({ message: "Logout successful" });
     }
 
@@ -68,7 +68,7 @@ class AuthController {
                 return res.status(409).json({ message: "Session rotated within grace period" });
             }
             const accessToken = TokenService.accessTokenEncrypt({ userId });
-            const options = AuthController.httpOnlyCookieOptions();
+            const options = httpOnlyCookieOptions();
             return res.status(200).cookie("refreshToken", newRefreshToken, options).json({ accessToken, message: "Session rotated successfully" });
         } catch (error) {
             if(error instanceof jwt.JsonWebTokenError) {
@@ -101,20 +101,12 @@ class AuthController {
         if (typeof code !== "string") {
             return res.status(400).json({ message: "Invalid password reset code" });
         }
+
         const { user } = await User.resetPassword(newPassword, code);
-
+        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         LoggingService.info(`Password reset successfully for user with id: ${user.id}`);
+        
         return res.status(200).json({ message: "Password reset successfully" });
-    }
-
-    private static httpOnlyCookieOptions() {
-        return {
-            httpOnly: true,
-            path: "/api/auth/",
-            secure: config.env === "production",
-            sameSite: "strict" as CookieOptions["sameSite"],
-            maxAge: 7 * 24 * 60 * 60 * 1000
-        };
     }
 }
 
