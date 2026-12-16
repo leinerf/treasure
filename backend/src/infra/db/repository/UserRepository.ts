@@ -7,6 +7,7 @@ import type { Comparison as ComparisonType } from "./Comparison.js"
 import { EmailVerification } from "../../../infra/db/schema/EmailVerification.js"
 import { UserRepository as AbstractUserRepository } from "../../../domain/models/repository/UserRepository.js";
 import { PasswordReset } from "../schema/PasswordReset.js";
+import { Session } from "../schema/Session.js";
 
 /**
  * Repository class for managing users in the database.
@@ -104,7 +105,21 @@ export class UserRepository extends AbstractUserRepository {
         return result[0] || null;
     }
 
-    public static override async updateEmailAndDeleteEmailVerification(id: string, newEmail: string, emailVerificationId: string): Promise<UserEntity | null> {
+    public static override async updatePasswordRevokeSession(id: string, newPassword: string): Promise<UserEntity | null> {
+        const result = await db.transaction(async (trx) => {
+            const updatedUser = await trx.update(User).set({ password: newPassword }).where(
+                eq(User.id, id)
+            ).returning(UserRepository.buildReturning());
+
+            await trx.update(Session).set({ revoked: true }).where(
+                eq(Session.userId, id)
+            );
+            return updatedUser;
+        });
+        return result[0] || null;
+    }
+
+    public static override async updateEmailAndDeleteEmailVerificationAndRevokeSession(id: string, newEmail: string, emailVerificationId: string): Promise<UserEntity | null> {
         const result = await db.transaction(async (trx) => {
             const deletedEmailVerification = await trx.delete(EmailVerification).where(
                 eq(EmailVerification.id, emailVerificationId)
@@ -115,12 +130,17 @@ export class UserRepository extends AbstractUserRepository {
             const updatedUser = await trx.update(User).set({ email: newEmail }).where(
                 eq(User.id, id)
             ).returning(UserRepository.buildReturning());
+            
+            await trx.update(Session).set({ revoked: true }).where(
+                eq(Session.userId, id)
+            );
+
             return updatedUser;
         });
         return result[0] || null;
     }
 
-    public static override async updatePasswordAndDeletePasswordResetCode(id: string, newPassword: string, passwordResetCodeId: string): Promise<UserEntity | null> {
+    public static override async updatePasswordAndDeletePasswordResetCodeAndRevokeSession(id: string, newPassword: string, passwordResetCodeId: string): Promise<UserEntity | null> {
         const result = await db.transaction(async (trx) => {
             const deletedPasswordResetCode = await trx.delete(PasswordReset).where(
                 eq(PasswordReset.id, passwordResetCodeId)
@@ -131,6 +151,11 @@ export class UserRepository extends AbstractUserRepository {
             const updatedUser = await trx.update(User).set({ password: newPassword }).where(
                 eq(User.id, id)
             ).returning(UserRepository.buildReturning());
+            
+            await trx.update(Session).set({ revoked: true }).where(
+                eq(Session.userId, id)
+            );
+
             return updatedUser;
         });
         return result[0] || null;

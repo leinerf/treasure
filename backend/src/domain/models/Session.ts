@@ -65,14 +65,11 @@ export class Session {
         return { refreshToken, gracePeriod: false };
         
     }
-
     public static async revokeSession(sessionId: string): Promise<void> {
         await SessionRepository.revokeSession(sessionId);
     }
     public static async revokeUserSessions(userId: string): Promise<void> {
-        // revoke all sessions for the given user
-        // usually called when a user logs out or their account is compromised
-        // or user changes their password or email
+        // currently, not used in the application, but implemented for completeness
         await SessionRepository.revokeByUserId(userId);
     }
 }

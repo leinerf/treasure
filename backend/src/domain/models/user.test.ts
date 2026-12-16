@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { InvalidUserIdError } from '../errors/InvalidUserIdError.js';
 import { ForbiddenError } from '../errors/ForbiddenError.js';
 import { SessionRepository } from '../../infra/db/repository/SessionRepository.js';
+import { Session } from '../models/Session.js';
 
 describe('User Model Tests', () => {
   const email = 'test@example.com';
@@ -353,6 +354,9 @@ describe('User Model Tests', () => {
       checkEmailCode(emailCode, email);
       const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email)
+      for(let i = 0; i < 3; i++){
+        await Session.createSession(user.id);
+      }
     });
     afterEach(async () => {
       // Clean up any test data after each test in this describe block
@@ -367,6 +371,10 @@ describe('User Model Tests', () => {
       checkEmailCode(emailCode, newEmail);
       const { user } = await User.updateEmail(newEmail, code, password, userId);
       checkUser(user, username, newEmail);
+
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => session.revoked)).toBe(true);
       
     });
     test('Fail to update email with no email verification code', async () => {
@@ -379,6 +387,10 @@ describe('User Model Tests', () => {
       // check that email is not updated
       const { user } = await User.getUser(userId);
       checkUser(user, username, email);
+
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update email with invalid email verification code', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -390,6 +402,11 @@ describe('User Model Tests', () => {
       // check that email is not updated
       const { user } = await User.getUser(userId);
       checkUser(user, username, email);
+
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
+      
     });
     test('Fail to update email with invalid email format', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -403,6 +420,10 @@ describe('User Model Tests', () => {
       // check that email is not updated
       const { user } = await User.getUser(userId);
       checkUser(user, username, email);
+      
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update email with expired email verification code', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -418,6 +439,10 @@ describe('User Model Tests', () => {
       // check that email is not updated
       const { user } = await User.getUser(userId);
       checkUser(user, username, email);
+      
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update email with incorrect password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -432,6 +457,10 @@ describe('User Model Tests', () => {
       // check that email is not updated
       const { user } = await User.getUser(userId);
       checkUser(user, username, email);
+      
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update email with email already taken', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -444,6 +473,9 @@ describe('User Model Tests', () => {
       checkEmailCode(emailCode, newEmail);
       const { user: newUser } = await User.createNewUser(newUsername, newEmail, code, newPassword);
       checkUser(newUser, newUsername, newEmail);
+      for(let i = 0; i < 3; i++) {
+        await Session.createSession(newUser.id);
+      }
 
       //Create emailCode for updating email
       const { emailCode: anotherEmailCode, code: anotherCode } = await User.createEmailVerificationCode(newEmail);
@@ -460,18 +492,26 @@ describe('User Model Tests', () => {
       expect(newUserId).toBeDefined();
       const { user: otherUser } = await User.getUser(newUserId);
       checkUser(otherUser, newUsername, newEmail);
+      
+      const sessions = await SessionRepository.findByUserId(newUserId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
+
     });
   });
   describe('Update Password', () => {
     beforeEach(async () => {
+      await cleanUpTestDB();
       const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email);
       const { user } = await User.createNewUser(username, email, code, password);
       checkUser(user, username, email);
+      for(let i = 0; i < 3; i++){
+        await Session.createSession(user.id);
+      }
     });
     afterEach(async () => {
-      await EmailVerificationRepository.deleteAll();
-      await UserRepository.deleteAll();
+      await cleanUpTestDB();
     });
     // TODO: Figure out why update password has high latency 300ms
     test('Successfully update password', async () => {
@@ -484,6 +524,9 @@ describe('User Model Tests', () => {
       expect(newUserId).toBeDefined();
       const { user: newUser } = await User.getUser(newUserId);
       checkUser(newUser, username, email);
+      const sessions = await SessionRepository.findByUserId(newUserId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => session.revoked)).toBe(true);
     });
     test('Fail to update password with incorrect current password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -491,6 +534,9 @@ describe('User Model Tests', () => {
 
       const newPassword = 'newPassword!123';
       await expect(User.updatePassword('wrongPassword', newPassword, userId)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update password with missing userId', async () => {
       const newPassword = 'newPassword!123';
@@ -502,12 +548,18 @@ describe('User Model Tests', () => {
 
       const newPassword = 'newPassword!123';
       await expect(User.updatePassword('', newPassword, userId)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update password with missing new password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
       expect(userId).toBeDefined();
 
       await expect(User.updatePassword(password, '', userId)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update password with incorrect userId', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -515,12 +567,18 @@ describe('User Model Tests', () => {
 
       const newPassword = 'newPassword!123';
       await expect(User.updatePassword(password, newPassword, 'invalidUserId')).rejects.toThrow(InvalidUserIdError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update password with same as current password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
       expect(userId).toBeDefined();
 
       await expect(User.updatePassword(password, password, userId)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to update password with invalid new password', async () => {
       const { userId } = await User.getUserWithUsernamePassword(username, password);
@@ -528,6 +586,9 @@ describe('User Model Tests', () => {
 
       const invalidNewPassword = 'password';
       await expect(User.updatePassword(password, invalidNewPassword, userId)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(userId);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
   });
   describe('Create Password Reset Code', () => {
@@ -570,16 +631,21 @@ describe('User Model Tests', () => {
   describe('Reset Password', () => {
     let passwordResetCode: PasswordReset;
     let nonHashedCode: string;
+    let user: UserEntity;
     beforeEach(async () => {
       await cleanUpTestDB();
       const { emailCode, code } = await User.createEmailVerificationCode(email);
       checkEmailCode(emailCode, email); // code is now used in createNewUser
       const { user: newUser } = await User.createNewUser(username, email, code, password);
       checkUser(newUser, username, email);
+      user = newUser;
       const { passwordResetCode: prc, code: prcCode } = await User.createPasswordResetCode(email);
       checkPasswordResetCode(prc, email);
       passwordResetCode = prc;
       nonHashedCode = prcCode; // Assign the code from the destructured result to the outer variable
+      for(let i = 0; i < 3; i++){
+        await Session.createSession(newUser.id);
+      }
     });
     afterEach(async () => {
       await cleanUpTestDB();
@@ -592,18 +658,30 @@ describe('User Model Tests', () => {
 
       const { user: fetchedUser } = await User.getUser(userId);
       checkUser(fetchedUser, username, email);
+      const sessions = await SessionRepository.findByUserId(fetchedUser.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => session.revoked)).toBe(true);
     });
     test('Fail to reset password with invalid code', async () => {
       await expect(User.resetPassword('newPassword!123', 'invalidCode')).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('newPassword!123', 'invalidCode')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with empty code', async () => {
       await expect(User.resetPassword('newPassword!123', '')).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('newPassword!123', '')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with whitespace code', async () => {
       await expect(User.resetPassword('newPassword!123', '   ')).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('newPassword!123', '   ')).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with expired code', async () => {
       // Simulate code expiration
@@ -611,23 +689,41 @@ describe('User Model Tests', () => {
       await PasswordResetRepository.updateById(passwordResetCode.id, passwordResetCode);
       await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('newPassword!123', nonHashedCode)).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with invalid email', async () => {
       await expect(User.createPasswordResetCode('invalidEmail')).rejects.toThrow(InvalidEmailError);
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with non-existent email', async () => {
       await expect(User.createPasswordResetCode('nonexistent@example.com')).rejects.toThrow(UserNotFoundError);
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with invalid new password', async () => {
       await expect(User.resetPassword('password', nonHashedCode)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password with same as old password', async () => {
       await expect(User.resetPassword(password, nonHashedCode)).rejects.toThrow(InvalidPasswordError);
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => !session.revoked)).toBe(true);
     });
     test('Fail to reset password after successful reset', async () => {
       const { code } = await User.createPasswordResetCode(email);
       const newPassword = 'newPassword!123';
       await User.resetPassword(newPassword, code);
+      const sessions = await SessionRepository.findByUserId(user.id);
+      expect(sessions.length).toBe(3);
+      expect(sessions.every(session => session.revoked)).toBe(true);
       await expect(User.resetPassword('anotherNewPassword!123', code)).rejects.toThrow(InvalidPasswordResetCodeError);
       await expect(User.resetPassword('anotherNewPassword!123', code)).rejects.toThrow("Password reset code is either invalid, expired, or does not exist. Request a new password reset code.");
     });
