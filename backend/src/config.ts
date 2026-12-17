@@ -72,6 +72,10 @@ if(!process.env.REFRESH_TOKEN_SECRET) {
     throw new Error('REFRESH_TOKEN_SECRET is not defined');
 }
 
+if(!process.env.CSRF_TOKEN_SECRET) {
+    throw new Error('CSRF_TOKEN_SECRET is not defined');
+}
+
 export const config = {
     env: process.env.NODE_ENV as string,
     api_host: process.env.API_HOST as string,
@@ -94,4 +98,5 @@ export const config = {
     reset_password_url: process.env.RESET_PASSWORD_URL as string,
     access_token_secret: process.env.ACCESS_TOKEN_SECRET as string,
     refresh_token_secret: process.env.REFRESH_TOKEN_SECRET as string,
+    csrf_token_secret: process.env.CSRF_TOKEN_SECRET as string,
 };

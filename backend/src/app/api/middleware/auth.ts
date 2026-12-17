@@ -3,18 +3,9 @@ import { TokenService } from "../../../domain/services/TokenService.js";
 import LoggingService from "../../../domain/services/loggingService.js";
 import { TokenExpiredError } from "jsonwebtoken";
 import { JsonWebTokenError } from "jsonwebtoken";
+import { checkAuthorizationHeader } from "../helpers/authorizationHeader.js";
 
-const checkAuthorizationHeader = (req: Request): string | null => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-        return null;
-    }
-    if(!/^Bearer\s+(\S+)$/.test(authHeader)) {
-        return null;
-    }
-    const token = authHeader.split(" ")[1];
-    return token || null;
-};
+
 const auth = (req: Request, res: Response, next: NextFunction): Response | void => {
     const accessToken = checkAuthorizationHeader(req);
     if (!accessToken) {

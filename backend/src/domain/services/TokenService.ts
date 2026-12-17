@@ -49,4 +49,12 @@ export class TokenService {
     public static refreshTokenDecrypt(token: string): Record<string, unknown> {
         return TokenService.tokenDecrypt(token, config.refresh_token_secret);
     }
+
+    public static csrfTokenEncrypt(payload: Record<string, unknown>, options?: jwt.SignOptions): string {
+        return TokenService.tokenEncrypt(payload, config.csrf_token_secret, { expiresIn: "7d", ...options });
+    }
+
+    public static csrfTokenDecrypt(token: string): Record<string, unknown> {
+        return TokenService.tokenDecrypt(token, config.csrf_token_secret);
+    }
 }

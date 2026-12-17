@@ -20,7 +20,7 @@ vi.mock("../../../../domain/services/loggingService.js", () => ({
     default: { error: vi.fn(), info: vi.fn(), debug: vi.fn(), warn: vi.fn() }
 }));
 vi.mock("../../../../config.js", () => ({
-    config: { env: "test", access_token_secret: "test_secret", refresh_token_secret: "test_refresh_secret" }
+    config: { env: "test", access_token_secret: "test_secret", refresh_token_secret: "test_refresh_secret", csrf_token_secret: "test_csrf_secret" }
 }));
 
 import AuthController from "./controller.js";
@@ -57,9 +57,19 @@ function mockResponse() {
     return res as typeof res & Response;
 }
 
-function expectedCookieOptions() {
+function expectedRefreshCookieOptions() {
     return {
         httpOnly: true,
+        path: "/api/auth/",
+        secure: config.env === "production",
+        sameSite: "strict" as CookieOptions["sameSite"],
+        maxAge: 7 * 24 * 60 * 60 * 1000
+    };
+}
+
+function expectedCSRFOptions() {
+    return {
+        httpOnly: false,
         path: "/api/auth/",
         secure: config.env === "production",
         sameSite: "strict" as CookieOptions["sameSite"],
@@ -336,7 +346,7 @@ describe("AuthController.resetPassword", () => {
         expect(resetPasswordMock).toHaveBeenCalledWith("newPassword123", "resetCode123")
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Password reset successfully" });
-        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedRefreshCookieOptions());
         expect(logInfoMock).toHaveBeenCalledWith(`Password reset successfully for user with id: userId123`);
     });
 });
@@ -373,7 +383,9 @@ describe("AuthController.login", () => {
         expect(createSessionMock).toHaveBeenCalledWith("userId123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
-        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedCookieOptions());
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedRefreshCookieOptions());
+        expect(res.cookie).toHaveBeenCalledWith("csrfToken", expect.any(String), expectedCSRFOptions());
+        
     });
     test("Returns 200 and sets refreshToken cookie and sets secure to false if login succeeds test", async () => {
         const req = mockLoginRequest("testUser", "testPassword");
@@ -386,7 +398,8 @@ describe("AuthController.login", () => {
         expect(createSessionMock).toHaveBeenCalledWith("userId123");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Authentication successful" });
-        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedCookieOptions());
+        expect(res.cookie).toHaveBeenCalledWith("refreshToken", expect.any(String), expectedRefreshCookieOptions());
+        expect(res.cookie).toHaveBeenCalledWith("csrfToken", expect.any(String), expectedCSRFOptions());
     });
 });
 
@@ -426,7 +439,8 @@ describe("AuthController.logout", () => {
         expect(revokeSessionMock).toHaveBeenCalledWith(session.sessionId);
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Logout successful" });
-        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedRefreshCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("csrfToken", expectedCSRFOptions());
     });
 
     test("returns 200 even if jwt error occurs for invalid refresh token", async () => {
@@ -436,7 +450,8 @@ describe("AuthController.logout", () => {
         await AuthController.logout(req, res)
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ message: "Logout successful" });
-        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedRefreshCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("csrfToken", expectedCSRFOptions());
     });
     test("should return 200 status if refresh token is missing", async () => {
         const req = mockLogoutRequest();
@@ -450,7 +465,7 @@ describe("AuthController.logout", () => {
 });
 
 describe("AuthController.rotateSession", () => {
-    function mockRotateSessionRequestWithValidToken() {
+    function mockRotateSessionRequestWithValidRefreshAndCSRFTokens() {
         const session = { sessionId: randomUUID(), sessionVersion: 1, userId: randomUUID() };
         const refreshToken = TokenService.refreshTokenEncrypt({
             sessionId: session.sessionId, 
@@ -458,11 +473,32 @@ describe("AuthController.rotateSession", () => {
             userId: session.userId,
             exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 // 7 days from now
         });
-        return { cookies: { refreshToken } } as unknown as Request;
+        const csrfToken = TokenService.csrfTokenEncrypt({ sessionId: session.sessionId });
+        return { 
+            cookies: { refreshToken },
+            headers: { "x-csrf-token": csrfToken }
+        } as unknown as Request;
     }
 
-    function mockRotateSessionRequestWithoutToken() {
-        return { cookies: {} } as unknown as Request;
+    function mockRotateSessionRequestWithoutRefreshToken() {
+        const csrfToken = TokenService.csrfTokenEncrypt({ sessionId: randomUUID() });
+        return { 
+            cookies: {},
+            headers: { "x-csrf-token": csrfToken }
+        } as unknown as Request;
+    }
+
+    function mockRotateSessionRequestWithoutCSRFToken() {
+        const refreshToken = TokenService.refreshTokenEncrypt({
+            sessionId: randomUUID(),
+            sessionVersion: 1,
+            userId: randomUUID(),
+            exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 // 7 days from now
+        });
+        return {
+            cookies: { refreshToken },
+            headers: {}
+        } as unknown as Request;
     }
 
     function mockRotateSessionResponse() {
@@ -483,7 +519,7 @@ describe("AuthController.rotateSession", () => {
         vi.useRealTimers();
     });
     test("should return 200 and set new refreshToken cookie if session rotation succeeds", async () => {
-        const req = mockRotateSessionRequestWithValidToken();
+        const req = mockRotateSessionRequestWithValidRefreshAndCSRFTokens(); 
         const res = mockRotateSessionResponse();
         const rotateSessionMock = vi.mocked(Session.rotateSession);
         rotateSessionMock.mockResolvedValue({ refreshToken: "newRefreshToken", gracePeriod: false });
@@ -493,7 +529,7 @@ describe("AuthController.rotateSession", () => {
         expect(res.json).toHaveBeenCalledWith({ accessToken: expect.any(String), message: "Session rotated successfully" });
     });
     test("should return 409 and indicate session rotated within grace period and not clear refresh session cookie", async () => {
-        const req = mockRotateSessionRequestWithValidToken();
+        const req = mockRotateSessionRequestWithValidRefreshAndCSRFTokens(); 
         const res = mockRotateSessionResponse();
         const rotateSessionMock = vi.mocked(Session.rotateSession);
         rotateSessionMock.mockResolvedValue({ refreshToken: "", gracePeriod: true });
@@ -502,31 +538,46 @@ describe("AuthController.rotateSession", () => {
         expect(res.json).toHaveBeenCalledWith({ message: "Session rotated within grace period" });
     });
     test("should return 401 if refresh token is missing", async () => {
-        const req = mockRotateSessionRequestWithoutToken();
+        const req = mockRotateSessionRequestWithoutRefreshToken();
         const res = mockRotateSessionResponse();
         await AuthController.rotateSession(req, res);
         expect(res.status).toHaveBeenCalledWith(401);
         expect(res.json).toHaveBeenCalledWith({ message: "Authentication required" });
     });
     test("should throw SessionRotateError if refresh token is invalid", async () => {
-        const req = mockRotateSessionRequestWithoutToken();
+        const req = mockRotateSessionRequestWithoutRefreshToken();
         req.cookies.refreshToken = "invalidToken";
         const res = mockRotateSessionResponse();
         await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
         expect(Session.rotateSession).not.toHaveBeenCalled()
     });
     test("should throw SessionRotateError if token is signed with wrong secret", async () => {
-        const req = mockRotateSessionRequestWithoutToken();
+        const req = mockRotateSessionRequestWithoutRefreshToken();
         req.cookies.refreshToken = jwt.sign({ sessionId: "sessionId", sessionVersion: 1, userId: "userId" }, "wrongSecret");
         const res = mockRotateSessionResponse();
         await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
         expect(Session.rotateSession).not.toHaveBeenCalled()
     });
     test("should throw SessionRotateError if session is expired", async () => {
-        const req = mockRotateSessionRequestWithValidToken()
+        const req = mockRotateSessionRequestWithValidRefreshAndCSRFTokens()
         const res = mockRotateSessionResponse();
         vi.setSystemTime(new Date(Date.now() + 1000 * 60 * 60 * 24 * 8)); // Move time forward beyond the expiration period
         await expect(AuthController.rotateSession(req, res)).rejects.toThrow(SessionRotateError);
         expect(Session.rotateSession).not.toHaveBeenCalled()
+    });
+    test("should return 403 if CSRF token is missing", async () => {
+        const req = mockRotateSessionRequestWithoutCSRFToken();
+        const res = mockRotateSessionResponse();
+        await AuthController.rotateSession(req, res);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({ message: "CSRF token missing or invalid" });
+    });
+    test("should return 403 if CSRF.sessionId is not the same as the session.sessionId", async () => {
+        const req = mockRotateSessionRequestWithoutCSRFToken();
+        req.headers["x-csrf-token"] = TokenService.csrfTokenEncrypt({ sessionId: randomUUID() });
+        const res = mockRotateSessionResponse();
+        await AuthController.rotateSession(req, res);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({ message: "CSRF token does not match session" });    
     });
 });

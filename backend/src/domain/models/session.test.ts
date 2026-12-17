@@ -29,6 +29,9 @@ describe("Session.createSession", () => {
         const userId = user.id;
         const result = await Session.createSession(userId);
         expect(result).toHaveProperty("refreshToken");
+        expect(result).toHaveProperty("sessionId");
+        expect(result.sessionId).toBeDefined();
+        expect(typeof result.sessionId).toBe("string");
         const { sessionId, sessionVersion, exp } = TokenService.refreshTokenDecrypt(result.refreshToken) as { sessionId: string, sessionVersion: number, exp: number };
         expect(sessionId).toBeDefined();
         expect(typeof sessionId).toBe("string");
@@ -36,7 +39,7 @@ describe("Session.createSession", () => {
         expect(typeof sessionVersion).toBe("number");
         expect(exp).toBeDefined();
         expect(typeof exp).toBe("number");
-
+        expect(result.sessionId).toBe(sessionId);
         const session = await SessionRepository.findById(sessionId);
         expect(session).toBeDefined();
         expect(session?.id).toBe(sessionId);

@@ -8,7 +8,7 @@ import { SessionRotateError } from "../errors/SessionRotateError.js";
 // Session domain model representing a user session and its associated operations
 // Provides methods for creating, retrieving, and rotating sessions
 export class Session {
-    public static async createSession(userId: string): Promise<{ refreshToken: string }> {
+    public static async createSession(userId: string): Promise<{ refreshToken: string, sessionId: string }> {
         // expiresAt cutoff at the second level (no milliseconds)
         const session: SessionEntity = {
             id: randomUUID(),
@@ -25,7 +25,7 @@ export class Session {
             userId: session.userId,
             exp: Math.floor(session.expiresAt.getTime() / 1000) // expiration time in seconds
         })
-        return { refreshToken };
+        return { refreshToken, sessionId: session.id };
     }
     public static async getSession(sessionId: string): Promise<SessionEntity | null> {
         return await SessionRepository.findById(sessionId);

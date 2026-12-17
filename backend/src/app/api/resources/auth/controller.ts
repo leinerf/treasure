@@ -8,7 +8,8 @@ import { UserNotFoundError } from "../../../../domain/errors/UserNotFoundError.j
 import { Session } from "../../../../domain/models/Session.js";
 import jwt from "jsonwebtoken";
 import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
-import { httpOnlyCookieOptions } from "../util/cookieSettings.js";
+import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
+import { checkCsrfHeader } from "../../helpers/csrfHeader.js";
 
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
@@ -31,9 +32,16 @@ class AuthController {
         const { username, password } = req.body;
         const { userId } = await User.getUserWithUsernamePassword(username, password);
         const accessToken = TokenService.accessTokenEncrypt({ userId });
-        const { refreshToken } = await Session.createSession(userId);
+        const { refreshToken, sessionId } = await Session.createSession(userId);
         const options = httpOnlyCookieOptions();
-        return res.status(200).cookie("refreshToken", refreshToken, options).json({ accessToken, message: "Authentication successful" });
+
+        // Set the refresh token as an HTTP-only cookie to enhance security
+        res.cookie("refreshToken", refreshToken, options);
+        // Set the csrf token as an HTTP-only cookie to enhance security
+        // Generate a CSRF token for the user and set it as a cookie. Accessible via JavaScript for CSRF protection.
+        const csrfToken = TokenService.csrfTokenEncrypt({ sessionId });
+        res.cookie("csrfToken", csrfToken, csrfCookieOptions());
+        return res.status(200).json({ accessToken, message: "Authentication successful" });
     }
 
     public static async logout(req: Request, res: Response): Promise<Response> {
@@ -52,16 +60,26 @@ class AuthController {
             }
         }
         res.clearCookie("refreshToken", httpOnlyCookieOptions());
+        res.clearCookie("csrfToken", csrfCookieOptions());
         return res.status(200).json({ message: "Logout successful" });
     }
 
     public static async rotateSession(req: Request, res: Response): Promise<Response> {
         try {
+            // Check if CSRF token is present and valid
+            const csrfToken = checkCsrfHeader(req);
+            if(!csrfToken) {
+                return res.status(403).json({ message: "CSRF token missing or invalid" });
+            }
             const refreshToken = req.cookies.refreshToken;
             if (!refreshToken) {
                 return res.status(401).json({ message: "Authentication required" });
             }
+            const { sessionId: csrfSessionId } = TokenService.csrfTokenDecrypt(csrfToken);
             const { sessionId, sessionVersion, userId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, userId: string, exp: number };
+            if(csrfSessionId !== sessionId) {
+                return res.status(403).json({ message: "CSRF token does not match session" });
+            }
             const { refreshToken: newRefreshToken, gracePeriod } = await Session.rotateSession(sessionId, sessionVersion);
             if(gracePeriod) {
                 LoggingService.info(`Session rotated within grace period: ${gracePeriod}`);
