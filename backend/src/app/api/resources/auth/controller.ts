@@ -1,4 +1,4 @@
-import { type Request, type Response } from "express";  
+import { type Request, type Response } from "express";
 import User from "../../../../domain/models/User.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
@@ -34,11 +34,7 @@ class AuthController {
         const accessToken = TokenService.accessTokenEncrypt({ userId });
         const { refreshToken, sessionId } = await Session.createSession(userId);
         const options = httpOnlyCookieOptions();
-
-        // Set the refresh token as an HTTP-only cookie to enhance security
         res.cookie("refreshToken", refreshToken, options);
-        // Set the csrf token as an HTTP-only cookie to enhance security
-        // Generate a CSRF token for the user and set it as a cookie. Accessible via JavaScript for CSRF protection.
         const csrfToken = TokenService.csrfTokenEncrypt({ sessionId });
         res.cookie("csrfToken", csrfToken, csrfCookieOptions());
         return res.status(200).json({ accessToken, message: "Authentication successful" });
@@ -47,11 +43,10 @@ class AuthController {
     public static async logout(req: Request, res: Response): Promise<Response> {
         try {
             const refreshToken = req.cookies.refreshToken;
-            if (!refreshToken) {
-                return res.status(200).json({ message: "Logout successful" });
+            if (refreshToken) {
+                const { sessionId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, exp: number };
+                await Session.revokeSession(sessionId)
             }
-            const { sessionId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, exp: number };
-            await Session.revokeSession(sessionId)
         } catch (error) {
             if(error instanceof jwt.JsonWebTokenError) {
                 LoggingService.warn(`Invalid refresh token during logout: ${error}`);
@@ -59,41 +54,58 @@ class AuthController {
                 LoggingService.error(`error during logout: ${error}`);
             }
         }
-        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         res.clearCookie("csrfToken", csrfCookieOptions());
+        res.clearCookie("refreshToken", httpOnlyCookieOptions());
         return res.status(200).json({ message: "Logout successful" });
     }
 
     public static async rotateSession(req: Request, res: Response): Promise<Response> {
+        const csrfToken = checkCsrfHeader(req);
+        if(!csrfToken) {
+            return res.status(403).json({ message: "CSRF token missing or invalid" });
+        }
+        const refreshToken = req.cookies.refreshToken;
+        if (!refreshToken) {
+            return res.status(401).json({ message: "Authentication required" });
+        }
+        let csrfSessionId: string;
         try {
-            // Check if CSRF token is present and valid
-            const csrfToken = checkCsrfHeader(req);
-            if(!csrfToken) {
-                return res.status(403).json({ message: "CSRF token missing or invalid" });
-            }
-            const refreshToken = req.cookies.refreshToken;
-            if (!refreshToken) {
-                return res.status(401).json({ message: "Authentication required" });
-            }
-            const { sessionId: csrfSessionId } = TokenService.csrfTokenDecrypt(csrfToken);
-            const { sessionId, sessionVersion, userId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, userId: string, exp: number };
-            if(csrfSessionId !== sessionId) {
-                return res.status(403).json({ message: "CSRF token does not match session" });
-            }
-            const { refreshToken: newRefreshToken, gracePeriod } = await Session.rotateSession(sessionId, sessionVersion);
-            if(gracePeriod) {
-                LoggingService.info(`Session rotated within grace period: ${gracePeriod}`);
-                return res.status(409).json({ message: "Session rotated within grace period" });
-            }
-            const accessToken = TokenService.accessTokenEncrypt({ userId });
-            const options = httpOnlyCookieOptions();
-            return res.status(200).cookie("refreshToken", newRefreshToken, options).json({ accessToken, message: "Session rotated successfully" });
+            const { sessionId } = TokenService.csrfTokenDecrypt(csrfToken) as { sessionId: string };
+            csrfSessionId = sessionId;
         } catch (error) {
             if(error instanceof jwt.JsonWebTokenError) {
-                throw new SessionRotateError("Invalid refresh token");
+                LoggingService.warn(`Invalid CSRF token: ${error}`);
+                return res.status(403).json({ message: "Invalid CSRF token" });
+            } else {
+                LoggingService.error(`Error during CSRF token validation: ${error}`);
             }
-            throw error
+            throw error;
         }
+        let sessionId: string, sessionVersion: number, userId: string;
+        try {
+            ({ sessionId, sessionVersion, userId } = TokenService.refreshTokenDecrypt(refreshToken) as { sessionId: string, sessionVersion: number, userId: string, exp: number });
+        } catch (error) {
+            if(error instanceof jwt.JsonWebTokenError) {
+                LoggingService.warn(`Invalid refresh token: ${error}`);
+                throw new SessionRotateError("Invalid refresh token");
+            } else {
+                LoggingService.error(`Error during refresh token validation: ${error}`);
+            }
+            throw error;
+        }
+        if(csrfSessionId !== sessionId) {
+            return res.status(403).json({ message: "CSRF token does not match session" });
+        }
+        const { refreshToken: newRefreshToken, gracePeriod } = await Session.rotateSession(sessionId, sessionVersion);
+        if(gracePeriod) {
+            LoggingService.info(`Session rotated within grace period: ${gracePeriod}`);
+            return res.status(409).json({ message: "Session rotated within grace period" });
+        }
+        const accessToken = TokenService.accessTokenEncrypt({ userId });
+        const options = httpOnlyCookieOptions();
+        res.cookie("refreshToken", newRefreshToken, options);
+        res.cookie("csrfToken", TokenService.csrfTokenEncrypt({ sessionId }), csrfCookieOptions());
+        return res.status(200).json({ accessToken, message: "Session rotated successfully" });
     }
 
     public static async createPasswordReset(req: Request, res: Response): Promise<Response> {
@@ -122,6 +134,7 @@ class AuthController {
 
         const { user } = await User.resetPassword(newPassword, code);
         res.clearCookie("refreshToken", httpOnlyCookieOptions());
+        res.clearCookie("csrfToken", csrfCookieOptions());
         LoggingService.info(`Password reset successfully for user with id: ${user.id}`);
         
         return res.status(200).json({ message: "Password reset successfully" });

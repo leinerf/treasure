@@ -31,6 +31,15 @@ function expectedCookieOptions() {
     };
 }
 
+function expectedCSRFOptions() {
+    return {
+        httpOnly: false,
+        secure: config.env === "production",
+        sameSite: "strict" as CookieOptions["sameSite"],
+        maxAge: 7 * 24 * 60 * 60 * 1000
+    };
+}
+
 describe("UserController", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -84,6 +93,7 @@ describe("UserController", () => {
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ user: { id: "userId123", username: "testuser", email: "new@example.com", role: Role.User }, message: "Email updated successfully" });
         expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("csrfToken", expectedCSRFOptions());
     });
 
     test("should handle email change notification failure gracefully", async () => {
@@ -109,6 +119,8 @@ describe("UserController", () => {
         expect(logError).toHaveBeenCalledWith("Failed to send email change notification: Failed to send email");
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ user: { id: "userId123", username: "testuser", email: "new@example.com", role: Role.User }, message: "Email updated successfully" });
+        expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("csrfToken", expectedCSRFOptions());
     })
 
     test("should throw an error if user ID is not found in response locals", async () => {
@@ -195,5 +207,6 @@ describe("UserController.updatePassword", () => {
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json).toHaveBeenCalledWith({ user: { id: user.id, username: user.username, email: user.email, role: user.role }, message: "Password updated successfully" });
         expect(res.clearCookie).toHaveBeenCalledWith("refreshToken", expectedCookieOptions());
+        expect(res.clearCookie).toHaveBeenCalledWith("csrfToken", expectedCSRFOptions());
     });
 })

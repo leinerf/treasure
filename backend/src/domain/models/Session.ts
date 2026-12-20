@@ -38,7 +38,7 @@ export class Session {
             throw new SessionRotateError("Session has been revoked");
         
         } else if(session.sessionVersion !== sessionVersion){
-            // Check if the session version is off by one and the last update was more than 30 seconds ago
+            // Check if the session version is off by one and the last update was less than 30 seconds ago
             if((sessionVersion + 1 === session.sessionVersion && Date.now() - session.sessionVersionUpdatedAt.getTime() < 1000 * 30)){
                 // it shouldnt throw an error but it also shouldn't allow immediate rotation
                 return { refreshToken: "", gracePeriod: true };
