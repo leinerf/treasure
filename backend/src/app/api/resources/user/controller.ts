@@ -1,12 +1,8 @@
 import { type Request, type Response } from "express";  
 import User from "../../../../domain/models/User.js";
 import type { User as UserEntity } from "../../../../domain/models/entity/User.js";
-import type { PhotoMetadata } from "../../../../domain/models/entity/PhotoMetadata.js"; 
-import fs from "fs";
 import { InvalidOffsetOrLimitError } from "../../../../domain/errors/InvalidOffsetOrLimitError.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
-import { FileService } from "../../../../domain/services/fileService.js";
-import { config } from "../../../../config.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import { getUserId } from "../../middleware/auth.js";
 import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
@@ -59,46 +55,6 @@ class UserController {
         res.clearCookie("csrfToken", csrfCookieOptions());
         return res.status(200).json({ user: UserController.filterUser(user), message: "Email updated successfully" });
     }
-
-    public static async uploadProfilePicture(req: Request, res: Response): Promise<Response> {
-        const userId = getUserId(res);
-        
-        if (!req.file) {
-            return res.status(400).json({ error: "No file uploaded" });
-        }
-        const { size, filename, path } = req.file;
-        const { photoMetadata } = await User.saveProfilePhotoMetadata(filename, size, path, userId);
-        const photoBlob = new Blob([await fs.promises.readFile(path)]);
-        
-        return res.status(200).json({ photoMetadata: UserController.filterPhotoMetadata(photoMetadata), message: "Profile picture updated successfully", photoBlob });
-    }
-
-    public static async uploadProfilePictureToAWS(req: Request, res: Response): Promise<Response> {
-        const userId = getUserId(res);
-        
-        if(!req.file || !req.file.buffer ){
-            throw new Error("No file uploaded or file buffer is empty");
-        }
-        const { size } = req.file;
-        
-        const key = await FileService.uploadToAWS(req.file.originalname, req.file.buffer);
-        const { photoMetadata } = await User.saveProfilePhotoMetadata(key, size, config.aws_s3_bucket_name, userId);
-        return res.status(200).json({ message: "Profile picture uploaded to AWS successfully", photoMetadata: UserController.filterPhotoMetadata(photoMetadata) });
-    }
-
-    public static async getProfilePictureFromAWS(req: Request, res: Response): Promise<Response | void> {
-        const userId = getUserId(res);
-        const { photoMetadata } = await User.getProfilePhotoMetadata(userId);
-        const { filename: key } = photoMetadata;
-        const url = await FileService.getPhotoUrlFromAWS(key);
-        return res.status(200).json({ url });
-    }
-    
-    public static async getProfilePicture(req: Request, res: Response): Promise<Response | void> {
-        const userId = getUserId(res);
-        const { photoMetadata } = await User.getProfilePhotoMetadata(userId);
-        return res.status(200).sendFile(photoMetadata.path);
-    }
     
     public static async getUsers(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
@@ -136,17 +92,6 @@ class UserController {
             username: user.username,
             email: user.email,
             role: user.role
-        };
-    }
-
-    private static filterPhotoMetadata(photoMetadata: PhotoMetadata) {
-        return {
-            id: photoMetadata.id,
-            filename: photoMetadata.filename,
-            path: photoMetadata.path,
-            size: photoMetadata.size,
-            trait: photoMetadata.trait,
-            userId: photoMetadata.userId
         };
     }
 }

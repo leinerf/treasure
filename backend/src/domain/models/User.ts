@@ -2,12 +2,9 @@ import { Role, type User as UserEntity } from "./entity/User.js";
 import { UserRepository } from "../../infra/db/repository/UserRepository.js";
 import { EmailVerificationRepository } from "../../infra/db/repository/EmailVerificationRepository.js";
 import { PasswordResetRepository } from "../../infra/db/repository/PasswordResetRepository.js";
-import { PhotoMetadataRepository } from "../../infra/db/repository/PhotoMetadataRepository.js";
 import bcrypt from "bcrypt";
 import { type EmailVerification } from "./entity/EmailVerification.js";
 import { type PasswordReset } from "./entity/PasswordReset.js";
-import { Trait, type PhotoMetadata } from "./entity/PhotoMetadata.js";
-import { type Trait as TraitType } from "./entity/PhotoMetadata.js";
 import { config } from "../../config.js";
 import crypto from "node:crypto";
 import { regexConfig } from "../services/regexConfig.js";
@@ -20,7 +17,6 @@ import { UserError } from "../errors/UserError.js";
 import { UserNotFoundError } from "../errors/UserNotFoundError.js";
 import { EmailVerificationNotFoundError } from "../errors/EmailVerificationNotFound.js";
 import { PasswordResetCodeNotFoundError } from "../errors/PasswordResetCodeNotFound.js";
-import { PhotoMetadataNotFoundError } from "../errors/PhotoMetadataNotFoundError.js";
 import { InvalidOffsetOrLimitError } from "../errors/InvalidOffsetOrLimitError.js";
 import { InvalidQueryError } from "../errors/InvalidQueryError.js";
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.js";
@@ -272,52 +268,6 @@ class User {
         return { user: existingUser }
     }
     
-    public static async savePhotoMetadata(filename: string, size: number, trait: TraitType, path: string, userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        if(!userId){
-            throw new InvalidUserIdError(userId);
-        }
-        const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
-        if(!existingUser){
-            throw new InvalidUserIdError(userId);
-        }
-
-        const photoMetadata = await PhotoMetadataRepository.updateProfilePhoto({
-            filename,
-            path,
-            size,
-            trait,
-            userId: existingUser.id
-        });
-        if(!photoMetadata){
-            throw new UserError("Failed to save photo metadata");
-        }
-
-        return { photoMetadata };
-    }
-
-    public static async saveProfilePhotoMetadata(filename: string, size: number, path: string, userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        if(!User.validateUserId(userId)){
-            throw new InvalidUserIdError(userId);
-        }
-        return User.savePhotoMetadata(filename, size, Trait.PROFILE, path, userId);
-    }
-
-    public static async getProfilePhotoMetadata(userId: string): Promise<{ photoMetadata: PhotoMetadata }> {
-        if(!User.validateUserId(userId)){
-            throw new InvalidUserIdError(userId);
-        }
-        const existingUser: UserEntity | null = await UserRepository.findOneById(userId);
-        if(!existingUser){
-            throw new InvalidUserIdError(userId);
-        }
-
-        const photoMetadata = await PhotoMetadataRepository.findProfilePhoto(existingUser.id);
-        if(!photoMetadata){
-            throw new PhotoMetadataNotFoundError("User does not have profile photo uploaded");
-        }
-        return { photoMetadata };
-    }
-
     public static async getUserWithUsernamePassword(username: string, password: string): Promise<{ userId: string }> {
         const existingUser: UserEntity | null = await UserRepository.findOneByUsername(username);
         if(!existingUser){

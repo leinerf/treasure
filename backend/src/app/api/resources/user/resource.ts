@@ -2,8 +2,6 @@ import UserController from "./controller.js";
 import { auth } from "../../middleware/auth.js";
 import { Router } from "express";
 import { createRoutes } from "../util/index.js";
-import upload, { bufferUpload } from "../../middleware/fileUpload.js";
-
 
 const router = Router();
 
@@ -41,18 +39,6 @@ const resource = {
             middlewares: [auth]
         },
         {
-            path: "/profile-picture",
-            method: "post",
-            controller: UserController.uploadProfilePicture,
-            middlewares: [auth, upload.single("profile")]
-        },
-        {
-            path: "/profile-picture",
-            method: "get",
-            controller: UserController.getProfilePicture,
-            middlewares: [auth]
-        },
-        {
             path: "/:userId",
             method: "delete",
             controller: UserController.deleteUser,
@@ -64,18 +50,6 @@ const resource = {
             controller: UserController.searchUsers,
             middlewares: [auth]
         },
-        {
-            path: "/profile-picture/aws",
-            method: "post",
-            controller: UserController.uploadProfilePictureToAWS,
-            middlewares: [auth, bufferUpload.single("profile")]
-        },
-        {
-            path: "/profile-picture/aws",
-            method: "get",
-            controller: UserController.getProfilePictureFromAWS,
-            middlewares: [auth]
-        }
     ]
 };
 

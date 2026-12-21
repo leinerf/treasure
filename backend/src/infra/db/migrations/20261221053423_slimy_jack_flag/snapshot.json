@@ -1,0 +1,84 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "df7bb99f-d505-4d7d-a2c0-cf0f6604d047",
+  "prevIds": [
+    "4f3b2685-35ac-4336-ba7a-b1606c1dbd38"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "photo_metadata"
+      ],
+      "writes": [
+        "s|tbl|public.photo_metadata",
+        "n|tbl|public.photo_metadata",
+        "e|tbl|public.photo_metadata",
+        "n|rel|public.photo_metadata",
+        "n|type|public.photo_metadata"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "trait"
+      ],
+      "writes": [
+        "s|enum|public.trait",
+        "n|enum|public.trait",
+        "e|enum|public.trait",
+        "n|type|public.trait"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"photo_metadata\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"trait\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"filename\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"path\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"size\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"trait\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"photo_metadata\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"photo_metadata\",\"photo_metadata_pkey\"]"
+    }
+  ]
+}
