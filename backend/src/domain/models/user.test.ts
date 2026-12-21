@@ -1,14 +1,11 @@
 import User from './User.js';
-import { PhotoMetadataNotFoundError } from '../errors/PhotoMetadataNotFoundError.js';
 import { describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import {EmailVerificationRepository} from '../../infra/db/repository/EmailVerificationRepository.js';
 import {UserRepository} from '../../infra/db/repository/UserRepository.js';
 import {PasswordResetRepository} from '../../infra/db/repository/PasswordResetRepository.js';
-import {PhotoMetadataRepository} from '../../infra/db/repository/PhotoMetadataRepository.js';
 import type { PasswordReset } from './entity/PasswordReset.js';
 import type { EmailVerification } from '../models/entity/EmailVerification.js';
 import {  Role, type User as UserEntity } from './entity/User.js';
-import { Trait } from './entity/PhotoMetadata.js';
 import { InvalidEmailError } from '../errors/InvalidEmailError.js';
 import { EmailVerificationNotFoundError } from '../errors/EmailVerificationNotFound.js';
 import { InvalidEmailVerificationError } from '../errors/InvalidEmailVerification.js';
@@ -36,7 +33,6 @@ describe('User Model Tests', () => {
     await SessionRepository.deleteAll();
     await EmailVerificationRepository.deleteAll();
     await PasswordResetRepository.deleteAll();
-    await PhotoMetadataRepository.deleteAll();
     await UserRepository.deleteAll();
   };
   const checkUser = (user: UserEntity, expectedUsername: string, expectedEmail: string) => {
@@ -764,57 +760,6 @@ describe('User Model Tests', () => {
     });
     test('Fail to delete user with empty UserId', async () => {
       await expect(User.deleteUser('')).rejects.toThrow(InvalidUserIdError);
-    });
-  });
-  describe('Profile Photo Metadata', () => {
-    beforeEach(async () => {
-      await cleanUpTestDB();
-
-      const { emailCode, code } = await User.createEmailVerificationCode(email);
-      checkEmailCode(emailCode, email);
-      const { user } = await User.createNewUser(username, email, code, password);
-      checkUser(user, username, email);
-    });
-    afterEach(async () => {
-      await cleanUpTestDB();
-    });
-
-    test('Save profile photo metadata', async () => {
-      const { userId } = await User.getUserWithUsernamePassword(username, password);
-
-      const { photoMetadata } = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', userId);
-
-      expect(photoMetadata).toMatchObject({
-        filename: 'profile.jpg',
-        size: 1024,
-        trait: Trait.PROFILE
-      });
-      expect(photoMetadata.id).toEqual(expect.any(String));
-      expect(photoMetadata.userId).toEqual((await User.getUser(userId)).user.id);
-    });
-
-    test('Get profile photo metadata', async () => {
-      const { userId } = await User.getUserWithUsernamePassword(username, password);
-      const savedPhoto = await User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', userId);
-
-      const { photoMetadata } = await User.getProfilePhotoMetadata(userId);
-
-      expect(photoMetadata).toEqual(savedPhoto.photoMetadata);
-    });
-
-    test('Fail to save profile photo metadata with invalid UserId', async () => {
-      await expect(
-        User.saveProfilePhotoMetadata('profile.jpg', 1024, '/path/to/profile.jpg', 'invalidUserId')
-      ).rejects.toThrow(InvalidUserIdError);
-    });
-
-    test('Fail to get profile photo metadata when none exists', async () => {
-      const { userId } = await User.getUserWithUsernamePassword(username, password);
-      await expect(User.getProfilePhotoMetadata(userId)).rejects.toThrow(PhotoMetadataNotFoundError);
-    });
-
-    test('Fail to get profile photo metadata with invalid UserId', async () => {
-      await expect(User.getProfilePhotoMetadata('invalidUserId')).rejects.toThrow(InvalidUserIdError);
     });
   });
 
