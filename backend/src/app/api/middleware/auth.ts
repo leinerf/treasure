@@ -1,10 +1,8 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { TokenService } from "../../../domain/services/TokenService.js";
 import LoggingService from "../../../domain/services/loggingService.js";
-import { TokenExpiredError } from "jsonwebtoken";
-import { JsonWebTokenError } from "jsonwebtoken";
+import jwt from "jsonwebtoken";
 import { checkAuthorizationHeader } from "../helpers/authorizationHeader.js";
-
 
 const auth = (req: Request, res: Response, next: NextFunction): Response | void => {
     const accessToken = checkAuthorizationHeader(req);
@@ -19,10 +17,10 @@ const auth = (req: Request, res: Response, next: NextFunction): Response | void 
         res.locals.userId = userId;
         next();
     } catch (error) {
-        if(error instanceof TokenExpiredError){
+        if(error instanceof jwt.TokenExpiredError){
             return res.status(401).json({ error: "Unauthorized Expired Token" });
         }
-        else if(error instanceof JsonWebTokenError){
+        else if(error instanceof jwt.JsonWebTokenError){
             LoggingService.warn("Token Error: " + error.message);
         }
         else if(error instanceof Error){
