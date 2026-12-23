@@ -135,3 +135,9 @@ npm run lint
 
 Backend tests use `backend/.env.test` and require a separately configured test
 database.
+
+### Backend Env
+run from backend before working on project
+```
+nvm use
+```

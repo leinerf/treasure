@@ -17,9 +17,6 @@
         "migration_generate_dev": "NODE_ENV=dev npx drizzle-kit generate --config ./src/infra/db/drizzle.config.ts",
         "migration_generate_test": "NODE_ENV=test npx drizzle-kit generate --config ./src/infra/db/drizzle.config.ts"
     },
-    "engines": {
-        "node": ">=26.0.0"
-    },
     "dependencies": {
         "bcrypt": "^6.0.0",
         "body-parser": "^2.3.0",
@@ -39,13 +36,9 @@
         "@types/express": "^5.0.6",
         "@types/jsonwebtoken": "^9.0.10",
         "@types/node": "^26.5.1",
-        "@types/pg": "^8.23.1",
         "@typescript/native": "npm:typescript@^7.0.2",
         "@vitest/coverage-v8": "^5.0.0",
-        "drizzle-kit": "^1.0.0-rc.5",
-        "nodemon": "^3.1.14",
-        "sequelize-cli": "^6.6.5",
-        "ts-node": "^10.9.2",
+        "drizzle-kit": "1.0.0-rc.5",
         "tsx": "^4.23.15",
         "vitest": "^5.0.0"
     },
@@ -54,5 +47,9 @@
         "bcrypt@6.0.0": true,
         "esbuild@0.18.20": true,
         "esbuild@0.25.12": true
+    },
+    "engines": {
+        "node": ">=26.0.0",
+        "npm": ">=10.0.0"
     }
 }
