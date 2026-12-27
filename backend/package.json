@@ -8,6 +8,7 @@
     "main": "index.js",
     "scripts": {
         "build": "tsc",
+        "lint": "oxlint --deny-warnings",
         "start:dev": "NODE_ENV=dev tsx src/app/api/index.ts",
         "start:test": "NODE_ENV=test tsx src/app/api/index.ts",
         "test": "NODE_ENV=test vitest --coverage",
@@ -40,6 +41,7 @@
         "@vitest/coverage-v8": "^5.0.0",
         "drizzle-kit": "1.0.0-rc.5",
         "tsx": "^4.23.15",
+        "oxlint": "^1.16.0",
         "vitest": "^5.0.0"
     },
     "allowScripts": {

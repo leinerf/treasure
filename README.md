@@ -53,7 +53,6 @@ The frontend selects `PROD_BASE_URL` when `NODE_ENV` is `prod`, and
 From the repository root, install dependencies and apply the database migrations:
 
 ```sh
-npm ci
 npm ci --prefix backend
 npm ci --prefix frontend
 npm run migration_run_dev --prefix backend
@@ -129,8 +128,8 @@ so directly opening or refreshing a frontend route such as `/login` may return
 
 ```sh
 npm test --prefix backend
+npm run lint --prefix backend
 npm run lint --prefix frontend
-npm run lint
 ```
 
 Backend tests use `backend/.env.test` and require a separately configured test
@@ -141,3 +140,9 @@ run from backend before working on project
 ```
 nvm use
 ```
+
+### Workflow status badges
+
+[![.github/workflows/integration-tests-actions.yml](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml)
+
+[![Types and Lint Check](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml)
