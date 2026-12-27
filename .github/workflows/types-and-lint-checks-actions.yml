@@ -1,0 +1,21 @@
+name: Types and Lint Check
+on: [push]
+
+jobs:
+  types-and-lint-check-job:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.6'
+      - name: Install dependencies
+        run: cd backend && npm ci
+      
+      - name: Run types check
+        run: cd backend && npx tsc
+      
+      - name: Run lint check
+        run: cd backend && npm run lint
