@@ -16,7 +16,6 @@ jobs:
         # Provide the password for postgres
         env:
           POSTGRES_PASSWORD: password
-          POSTGRES_PORT: 5433
           POSTGRES_DB: test_treasure
           POSTGRES_USER: postgres
           POSTGRES_HOST: localhost
@@ -28,7 +27,7 @@ jobs:
           --health-retries 5
         ports:
           # Maps tcp port 5433 on service container to the host
-          - 5433:5433
+          - 5432:5433
 
     steps:
       # Downloads a copy of the code in your repository before running CI tests
