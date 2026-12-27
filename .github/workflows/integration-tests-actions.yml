@@ -44,7 +44,7 @@ jobs:
         run: cd backend && npm ci
 
       - name: create env file
-        run: cd backend && touch .env.test && cat integration-tests.env >> .env.test
+        run: cd backend && touch .env.test && cat integration-test.env >> .env.test
 
       - name: Setup database
         run: cd backend && npm run migration_run_test
