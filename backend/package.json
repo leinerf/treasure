@@ -8,7 +8,7 @@
     "main": "index.js",
     "scripts": {
         "build": "tsc",
-        "lint": "oxlint",
+        "lint": "oxlint --deny-warnings",
         "start:dev": "NODE_ENV=dev tsx src/app/api/index.ts",
         "start:test": "NODE_ENV=test tsx src/app/api/index.ts",
         "test": "NODE_ENV=test vitest --coverage",

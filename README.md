@@ -53,7 +53,6 @@ The frontend selects `PROD_BASE_URL` when `NODE_ENV` is `prod`, and
 From the repository root, install dependencies and apply the database migrations:
 
 ```sh
-npm ci
 npm ci --prefix backend
 npm ci --prefix frontend
 npm run migration_run_dev --prefix backend
@@ -144,6 +143,6 @@ nvm use
 
 ### Workflow status badges
 
-![integration test workflow](https://github.com/leinerf/treasure/blob/main/.github/workflows/integration-tests-actions.yml)
-
 [![.github/workflows/integration-tests-actions.yml](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml)
+
+[![Types and Lint Check](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml)
