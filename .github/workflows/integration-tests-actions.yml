@@ -45,7 +45,10 @@ jobs:
 
       - name: create env file
         run: cd backend && touch .env.test && cat integration-test.env >> .env.test
-
+      
+      - name: Check database connection
+        run: cd backend && npm run check_db_connection_test
+  
       - name: Setup database
         run: cd backend && npm run migration_run_test
 
