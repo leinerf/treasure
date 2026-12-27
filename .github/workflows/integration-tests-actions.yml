@@ -11,13 +11,12 @@ jobs:
       # Label used to access the service container
       postgres:
         # Docker Hub image
-        image: postgres
+        image: postgres:15
         # Provide the password for postgres
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: test_treasure
           POSTGRES_USER: postgres
-          POSTGRES_HOST: localhost
         # Set health checks to wait until postgres has started
         options: >-
           --health-cmd pg_isready

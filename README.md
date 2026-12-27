@@ -146,4 +146,4 @@ nvm use
 
 ![integration test workflow](https://github.com/leinerf/treasure/blob/main/.github/workflows/integration-tests-actions.yml)
 
-![format check workflow](https://github.com/leinerf/treasure/blob/main/.github/workflows/format-check-actions.yml)
+[![.github/workflows/integration-tests-actions.yml](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml)
