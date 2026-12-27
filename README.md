@@ -129,8 +129,8 @@ so directly opening or refreshing a frontend route such as `/login` may return
 
 ```sh
 npm test --prefix backend
+npm run lint --prefix backend
 npm run lint --prefix frontend
-npm run lint
 ```
 
 Backend tests use `backend/.env.test` and require a separately configured test
@@ -141,3 +141,9 @@ run from backend before working on project
 ```
 nvm use
 ```
+
+### Workflow status badges
+
+![integration test workflow](https://github.com/leinerf/treasure/blob/main/.github/workflows/integration-tests-actions.yml)
+
+![format check workflow](https://github.com/leinerf/treasure/blob/main/.github/workflows/format-check-actions.yml)
