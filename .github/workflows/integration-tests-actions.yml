@@ -1,13 +1,13 @@
 name: PostgreSQL Service Example
-on: [push, pull_request]
+on: [push]
 
 jobs:
   # Label of the runner job
-  runner-job:
+  integration-test:
     # You must use a Linux environment when using service containers or container jobs
     runs-on: ubuntu-latest
 
-    # Service containers to run with `runner-job`
+    # Service containers to run with `integration-test` job
     services:
       # Label used to access the service container
       postgres:
@@ -26,7 +26,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
         ports:
-          # Maps tcp port 5433 on service container to the host
+          # Maps tcp port 5432 on service container to the host
           - 5433:5432
 
     steps:
