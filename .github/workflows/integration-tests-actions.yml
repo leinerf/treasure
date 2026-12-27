@@ -19,6 +19,7 @@ jobs:
           POSTGRES_PORT: 5433
           POSTGRES_DB: test_treasure
           POSTGRES_USER: postgres
+          POSTGRES_HOST: localhost
         # Set health checks to wait until postgres has started
         options: >-
           --health-cmd pg_isready
