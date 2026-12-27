@@ -1,0 +1,17 @@
+name: Format Check
+on: [push]
+
+jobs:
+  format-check-job:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.6'
+      - name: Install dependencies
+        run: cd backend && npm ci
+      - name: Run format check
+        run: cd backend && npx tsc
