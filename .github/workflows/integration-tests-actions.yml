@@ -1,9 +1,9 @@
-name: PostgreSQL Service Example
+name: Integration Tests
 on: [push]
 
 jobs:
   # Label of the runner job
-  integration-test:
+  integration-test-job:
     # You must use a Linux environment when using service containers or container jobs
     runs-on: ubuntu-latest
 
