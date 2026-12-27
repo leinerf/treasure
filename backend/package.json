@@ -8,11 +8,11 @@
     "main": "index.js",
     "scripts": {
         "build": "tsc",
+        "lint": "oxlint",
         "start:dev": "NODE_ENV=dev tsx src/app/api/index.ts",
         "start:test": "NODE_ENV=test tsx src/app/api/index.ts",
         "test": "NODE_ENV=test vitest --coverage",
         "check:main-branch": "test \"$(git branch --show-current)\" = main || { echo \"Refusing: dev database migrations are only allowed on main (current branch: $(git branch --show-current))\" >&2; exit 1; }",
-        "check_db_connection_test": "NODE_ENV=test npx drizzle-kit pull --config ./src/infra/db/drizzle.config.ts",
         "migration_run_dev": "npm run check:main-branch --silent && NODE_ENV=dev npx drizzle-kit migrate --config ./src/infra/db/drizzle.config.ts",
         "migration_run_test": "NODE_ENV=test npx drizzle-kit migrate --config ./src/infra/db/drizzle.config.ts",
         "migration_generate_dev": "NODE_ENV=dev npx drizzle-kit generate --config ./src/infra/db/drizzle.config.ts",
@@ -41,6 +41,7 @@
         "@vitest/coverage-v8": "^5.0.0",
         "drizzle-kit": "1.0.0-rc.5",
         "tsx": "^4.23.15",
+        "oxlint": "^1.16.0",
         "vitest": "^5.0.0"
     },
     "allowScripts": {

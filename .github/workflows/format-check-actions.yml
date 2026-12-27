@@ -13,5 +13,9 @@ jobs:
           node-version: '26.6'
       - name: Install dependencies
         run: cd backend && npm ci
+      
       - name: Run format check
         run: cd backend && npx tsc
+      
+      - name: Run lint check
+        run: cd backend && npm run lint
