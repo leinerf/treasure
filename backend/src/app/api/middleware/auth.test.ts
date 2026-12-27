@@ -209,7 +209,4 @@ describe("Auth Middleware", () => {
         expect(res.status).toHaveBeenCalledWith(401);
         expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
     });
-    test("this sucks", async () => {
-        throw new Error("This test is not implemented yet");
-    });
 });
