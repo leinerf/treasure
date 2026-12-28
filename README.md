@@ -49,6 +49,7 @@ npm install
 ```
 
 ### Configuring Database
+Create database with given name in `backend/.env.dev`
 Once your configurations are set you can setup your database with
 ```
 npm run migration_run_dev
@@ -72,6 +73,7 @@ DB_PASSWORD="password"
 DB_NAME="test_treasure"
 ```
 
+Create database with given name in `backend/.env.test`
 Then run `npm run migration_run_test`
 
 If set up properly, you can run `npm run test`. This should return passing tests for all integration/unit testing
