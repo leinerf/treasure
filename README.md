@@ -1,43 +1,95 @@
+[![.github/workflows/integration-tests-actions.yml](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml)
+
+[![Types and Lint Check](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml)
+
 # Treasure
 
 Treasure is a React and TypeScript application with an Express API and a
-PostgreSQL database. It includes account registration, authentication, profile
-management, and password resets.
+PostgreSQL database. It is an Authentication Service that focuses on security. This includes
+defense against cross-site scripting(XSS), cross-site request forgery(CSRF), and resource abuse.
 
 ## Requirements
-
 - Node.js 26 or newer and npm
-- PostgreSQL
+- PostgreSQL 15
 - Docker with BuildKit, for the Docker image
 
-## Configuration
+## Backend Configuration
 
-Create `backend/.env.dev` with the following settings, replacing the example
+Create `backend/.env.dev` with the following configuration, replacing the example
 values with your own:
 
-```dotenv
-API_HOST=localhost
+```
+NODE_ENV="dev"
+API_HOST="localhost"
 API_PORT=3000
-API_STATIC_DIR=public
-API_IMG_DIR=images
-GMAIL_ADDRESS=your-address@example.com
-GMAIL_APP_PASSWORD=your-app-password
-JWT_SECRET_KEY=replace-with-a-long-random-secret
-SALT_ROUNDS=12
-DB_HOST=localhost
-DB_PORT=5432
-DB_USERNAME=your-db-user
-DB_PASSWORD=your-db-password
-DB_NAME=treasure
+ALLOWED_ORIGINS=http://localhost:5173
+API_STATIC_DIR="public"
+GMAIL_ADDRESS="example@gmail.com"
+GMAIL_APP_PASSWORD="gmail_app_password"
+SALT_ROUNDS=10
+DB_HOST="localhost"
+DB_PORT=5433
+DB_USERNAME="postgres"
+DB_PASSWORD="password"
+DB_NAME="treasure"
+APP_BASE_URL=http://localhost:5173
+VERIFICATION_CODE_SECRET="your-verification-code-secret"
+RESET_PASSWORD_URL=http://localhost:5173/reset-password
+ACCESS_TOKEN_SECRET="your-access-token-secret"
+REFRESH_TOKEN_SECRET="your-refresh-token-secret"
+CSRF_TOKEN_SECRET="your-csrf-token-secret"
 ```
 
-The backend needs all of these variables at startup. The database must already
-exist. Configure a Gmail address and app password for email features. Keep this
-file and its credentials private.
+### Backend Installation
 
+Run from backend to install packages
+```
+nvm use //uses the proper node version 26.6.0
+npm install
+```
+
+### Configuring Database
+Once your configurations are set you can setup your database with
+```
+npm run migration_run_dev
+```
+This will create the required database using the migrations in `infra/db/migrations`
+
+### Backend API Server start
+Once you have finished adding environment variables, installing packages with proper node version, and apply database, you can start the backend server with `npm run start:dev`
+
+### Backend Tests, Checks, and Lints
+
+#### Tests
+Create a `backend/.env.test` with same values as `backend/.env.dev`. Change the Database settings to be different than your main database so that the tests do not affect the dev, staging, and prod database.
+
+Example test database configuration
+```
+DB_HOST="localhost"
+DB_PORT=5433
+DB_USERNAME="postgres"
+DB_PASSWORD="password"
+DB_NAME="test_treasure"
+```
+
+Then run `npm run migration_run_test`
+
+If set up properly, you can run `npm run test`. This should return passing tests for all integration/unit testing
+
+Can also run backend in test env `npm run start:test`
+
+#### Checks and Lints
+If you want to check if your code follows typescript rules run `npx tsc`.
+
+If you want to check if your code follows linter rules run `npm run lint`. Warnings are considered an error.
+
+### Backend Workflow
+The `integration-tests-actions.yml` file should work as long as you update the database name in that file and the `integration-test.env` to match each other.
+
+<TODO AUTH-18: Update once frontend changes are implemented>
 For local frontend development, create `frontend/.env`:
 
-```dotenv
+```
 NODE_ENV=dev
 DEV_BASE_URL=http://localhost:5173
 PROD_BASE_URL=https://example.com
@@ -132,17 +184,4 @@ npm run lint --prefix backend
 npm run lint --prefix frontend
 ```
 
-Backend tests use `backend/.env.test` and require a separately configured test
-database.
 
-### Backend Env
-run from backend before working on project
-```
-nvm use
-```
-
-### Workflow status badges
-
-[![.github/workflows/integration-tests-actions.yml](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/integration-tests-actions.yml)
-
-[![Types and Lint Check](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml/badge.svg)](https://github.com/leinerf/treasure/actions/workflows/types-and-lint-checks-actions.yml)
