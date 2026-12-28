@@ -88,7 +88,8 @@ If you want to check if your code follows linter rules run `npm run lint`. Warni
 ### Backend Workflow
 The `integration-tests-actions.yml` file should work as long as you update the database name in that file and the `integration-test.env` to match each other.
 
-<TODO AUTH-18: Update once frontend changes are implemented>
+**TODO (REPO-7):** Update frontend section in readme after refactoring frontend
+
 For local frontend development, create `frontend/.env`:
 
 ```
@@ -130,7 +131,7 @@ To type-check and build the frontend into `backend/src/app/public`:
 ```sh
 npm run build --prefix frontend
 ```
-
+**TODO (REPO-6):** This Docker section is out of date. Fix in given ticket
 ## Build and run the Docker image
 
 The development image builds the frontend and serves it from the backend on
@@ -151,8 +152,7 @@ to the public addresses appropriate for your environment. The optional
 `PROD_BASE_URL` in the frontend. Build arguments and frontend values are not
 secret. Rebuild the image when they change.
 
-The image does not include `.env` files or PostgreSQL. Before running it,
-configure `backend/.env.dev` with a database host reachable from the container.
+ Before running it, configure `backend/.env.dev` with a database host reachable from the container.
 For PostgreSQL running on the host with Docker Desktop, use
 `DB_HOST=host.docker.internal` instead of `localhost`. Set `API_PORT=3000`
 and `API_STATIC_DIR=public` to match the image.
@@ -186,4 +186,4 @@ npm run lint --prefix backend
 npm run lint --prefix frontend
 ```
 
-
+**TODO (AUTH-18):** put the design doc in the repo and link it from the README
