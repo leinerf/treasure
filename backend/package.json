@@ -25,6 +25,7 @@
         "dotenv": "^17.4.2",
         "drizzle-orm": "^1.0.0-rc.5",
         "express": "^5.2.1",
+        "express-rate-limit": "^8.7.6",
         "jsonwebtoken": "^9.0.3",
         "nodemailer": "^10.0.10",
         "postgres": "^3.4.9",
@@ -40,8 +41,8 @@
         "@typescript/native": "npm:typescript@^7.0.2",
         "@vitest/coverage-v8": "^5.0.0",
         "drizzle-kit": "1.0.0-rc.5",
-        "tsx": "^4.23.15",
         "oxlint": "^1.16.0",
+        "tsx": "^4.23.15",
         "vitest": "^5.0.0"
     },
     "allowScripts": {
