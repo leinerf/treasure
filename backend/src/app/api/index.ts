@@ -8,6 +8,9 @@ import userRoutes from "./resources/user/resource.js";
 import path from "path";
 import { checkDbConnection } from '../../infra/db/scripts/dbHealthCheck.js';
 
+// TODO: before deploying behind a proxy, set 'trust proxy' to the number of proxies in front of the app.
+// Without it, all users share one IP for rate limiting. Don't use `true`: clients could fake their IP.
+
 const app = express();
 const __dirname = path.dirname(import.meta.dirname);
 
