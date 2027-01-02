@@ -2,10 +2,14 @@ import UserController from "./controller.js";
 import { auth } from "../../middleware/auth.js";
 import { Router } from "express";
 import { createRoutes } from "../util/index.js";
+import type { RouteInterface } from "../interface/RouteInterface.js";
 
 const router = Router();
 
-const resource = {
+const resource: {
+    resourcePath: string;
+    routes: RouteInterface[];
+} = {
     resourcePath: "/user",
     routes: [
         {
