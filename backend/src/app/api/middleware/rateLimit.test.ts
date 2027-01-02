@@ -73,6 +73,12 @@ describe('RateLimiter.loginUsernameIpLimiter', () => {
             .send({ username: 'testuser2' })
             .set('X-Forwarded-For', '2.3.4.5'); // Set the IP address for the request
         expect(response2.status).toBe(400); // Expect a 400 response since this is the first failed attempt for this username + IP combination
+
+        const response3 = await request(app)
+            .post('/login')
+            .send({ username: 'testuser2' })
+            .set('X-Forwarded-For', '1.2.3.4'); // Set the IP address for the request
+        expect(response3.status).toBe(400); // Expect a 400 response since this is the first failed attempt for this username + IP combination
     })
     it('should limit requests to 5 per 15 minutes for unique IP addresses when username is not provided', async () => {
         app.post('/login', (req: Request, res: Response) => {
