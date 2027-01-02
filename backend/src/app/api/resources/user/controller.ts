@@ -6,6 +6,7 @@ import LoggingService from "../../../../domain/services/loggingService.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import { getUserId } from "../../middleware/auth.js";
 import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
+import { RequestEntryNotFoundError } from "../../errors/RequestEntryNotFound.js";
 
 class UserController {
     public static async getUser(req: Request, res: Response): Promise<Response> {
@@ -17,6 +18,7 @@ class UserController {
 
     public static async updateUsername(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
+        UserController.checkRequestBodyFields(req, ["newUsername"]);
         const { newUsername } = req.body;
         const { user } = await User.updateUsername(newUsername, userId);
         
@@ -26,6 +28,7 @@ class UserController {
     
     public static async updatePassword(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
+        UserController.checkRequestBodyFields(req, ["oldPassword", "newPassword"]);
         const { oldPassword, newPassword } = req.body;
         const { user } = await User.updatePassword(oldPassword, newPassword, userId);
         
@@ -37,6 +40,7 @@ class UserController {
     
     public static async updateEmail(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
+        UserController.checkRequestBodyFields(req, ["newEmail", "emailVerificationCode", "password"]);
         const { newEmail, emailVerificationCode, password } = req.body;
         const { user, oldEmail } = await User.updateEmail(newEmail, emailVerificationCode, password, userId);
         LoggingService.info(`Email updated successfully for user with id: ${user.id}`);
@@ -93,6 +97,17 @@ class UserController {
             email: user.email,
             role: user.role
         };
+    }
+
+    private static checkRequestBodyFields(req: Request, requiredFields: string[]): void {
+        if(!req.body || typeof req.body !== 'object') {
+            throw new RequestEntryNotFoundError("Request body is required and must be an object");
+        }
+        for (const field of requiredFields) {
+            if (!req.body[field]) {
+                throw new RequestEntryNotFoundError(`${field} is required`);
+            }
+        }
     }
 }
 

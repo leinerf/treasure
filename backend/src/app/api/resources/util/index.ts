@@ -6,6 +6,8 @@ import { EntryNotFoundError } from "../../../../domain/errors/EntryNotFound.js";
 import LoggingService from "../../../../domain/services/loggingService.js";
 import { ForbiddenError } from "../../../../domain/errors/ForbiddenError.js";
 import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
+import { RequestEntryNotFoundError } from "../../errors/RequestEntryNotFound.js";
+import { type RouteInterface } from "../interface/RouteInterface.js";
 const errorWrapper =  (fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) => {
     return async function(req: Request, res: Response, next: NextFunction): Promise<any> {
         try {
@@ -14,7 +16,8 @@ const errorWrapper =  (fn: (req: Request, res: Response, next: NextFunction) => 
             if (
                 err instanceof InvalidEntryError || 
                 err instanceof EntryExistsError || 
-                err instanceof EntryNotFoundError 
+                err instanceof EntryNotFoundError ||
+                err instanceof RequestEntryNotFoundError
             ) {                    
                 return res.status(400).json({ error: err.message });
             } else if (err instanceof SessionRotateError) {
@@ -30,12 +33,13 @@ const errorWrapper =  (fn: (req: Request, res: Response, next: NextFunction) => 
     };
 };
 
-const createRoutes = (router: Router, resource: { resourcePath: string; routes: { path: string; method: string; controller: (req: Request, res: Response, next: NextFunction) => Promise<any>; middlewares?: ((req: Request, res: Response, next: NextFunction) => void)[] }[] }) => {
-    const routes = resource.routes
+const createRoutes = (router: Router, resource: { resourcePath: string; routes: RouteInterface[] }) => {
+    console.log(`Creating routes for resource: ${resource.resourcePath}`);
+    const routes: RouteInterface[] = resource.routes
     routes.forEach(route => {
         const fullPath = `${resource.resourcePath}${route.path}`;
         const handler = errorWrapper(route.controller);
-        const middlewares = route.middlewares || [];
+        const middlewares: Array<(req: Request, res: Response, next: NextFunction) => void> = route.middlewares;
         if (route.method === "get") {
             router.get(fullPath, ...middlewares, handler);
         } else if (route.method === "post") {

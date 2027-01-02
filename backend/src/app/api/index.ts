@@ -40,3 +40,5 @@ app.get("/*path", (req, res) => {
 app.listen(config.api_port, () => {
     console.log(`Server is running on port ${config.api_port}`);
 });
+
+export default app;

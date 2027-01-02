@@ -10,9 +10,11 @@ import jwt from "jsonwebtoken";
 import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
 import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
 import { checkCsrfHeader } from "../../helpers/csrfHeader.js";
+import { RequestEntryNotFoundError } from "../../errors/RequestEntryNotFound.js";
 
 class AuthController {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
+        AuthController.checkRequestBodyFields(req, ["email"]);
         const { email } = req.body;
         const { code } = await User.createEmailVerificationCode(email);
         await EmailService.sendVerificationEmail(email, code);  
@@ -21,6 +23,7 @@ class AuthController {
     }
 
     public static async register(req: Request, res: Response): Promise<Response> {
+        AuthController.checkRequestBodyFields(req, ["username", "email", "emailVerificationCode", "password"]);
         const { username, email, emailVerificationCode, password } = req.body;
         const { user } = await User.createNewUser(username, email, emailVerificationCode, password);
         
@@ -29,6 +32,7 @@ class AuthController {
     }
 
     public static async login(req: Request, res: Response): Promise<Response> {
+        AuthController.checkRequestBodyFields(req, ["username", "password"]);
         const { username, password } = req.body;
         const { userId } = await User.getUserWithUsernamePassword(username, password);
         const accessToken = TokenService.accessTokenEncrypt({ userId });
@@ -109,6 +113,7 @@ class AuthController {
     }
 
     public static async createPasswordReset(req: Request, res: Response): Promise<Response> {
+        AuthController.checkRequestBodyFields(req, ["email"]);
         const { email } = req.body;
         try {
             const { code } = await User.createPasswordResetCode(email);
@@ -127,6 +132,7 @@ class AuthController {
     }
 
     public static async resetPassword(req: Request, res: Response): Promise<Response> {
+        AuthController.checkRequestBodyFields(req, ["newPassword", "code"]);
         const { newPassword, code } = req.body;
         if (typeof code !== "string") {
             return res.status(400).json({ message: "Invalid password reset code" });
@@ -139,6 +145,16 @@ class AuthController {
         
         return res.status(200).json({ message: "Password reset successfully" });
     }
-}
 
+    private static checkRequestBodyFields(req: Request, requiredFields: string[]): void {
+        if(!req.body || typeof req.body !== 'object') {
+            throw new RequestEntryNotFoundError("Request body is required and must be an object");
+        }
+        for (const field of requiredFields) {
+            if (!req.body[field]) {
+                throw new RequestEntryNotFoundError(`${field} is required`);
+            }
+        }
+    }
+}
 export default AuthController;
