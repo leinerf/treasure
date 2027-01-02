@@ -33,8 +33,7 @@ describe("Auth Resource Route /login", () => {
             .post("/api/auth/login")
             .send();
         expect(response.status).toBe(400);
-        expect(response.headers).toHaveProperty("ratelimit-limit");
-        expect(response.headers["ratelimit-limit"]).toBe("5");
-        console.log(response.headers)
+        expect(response.headers['ratelimit']).contain('loginUsernameIpLimiter');
+        expect(response.headers['ratelimit']).contain('loginIpLimiter');
     });
 })

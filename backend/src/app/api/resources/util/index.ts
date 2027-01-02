@@ -34,7 +34,6 @@ const errorWrapper =  (fn: (req: Request, res: Response, next: NextFunction) => 
 };
 
 const createRoutes = (router: Router, resource: { resourcePath: string; routes: RouteInterface[] }) => {
-    console.log(`Creating routes for resource: ${resource.resourcePath}`);
     const routes: RouteInterface[] = resource.routes
     routes.forEach(route => {
         const fullPath = `${resource.resourcePath}${route.path}`;

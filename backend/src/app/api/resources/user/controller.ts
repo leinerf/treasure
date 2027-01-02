@@ -6,9 +6,9 @@ import LoggingService from "../../../../domain/services/loggingService.js";
 import EmailService from "../../../../domain/services/emailService.js";
 import { getUserId } from "../../middleware/auth.js";
 import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
-import { RequestEntryNotFoundError } from "../../errors/RequestEntryNotFound.js";
+import { Controller } from "../base/controller.js";
 
-class UserController {
+class UserController extends Controller {
     public static async getUser(req: Request, res: Response): Promise<Response> {
         const userId = getUserId(res);
         const { user } = await User.getUser(userId);
@@ -97,17 +97,6 @@ class UserController {
             email: user.email,
             role: user.role
         };
-    }
-
-    private static checkRequestBodyFields(req: Request, requiredFields: string[]): void {
-        if(!req.body || typeof req.body !== 'object') {
-            throw new RequestEntryNotFoundError("Request body is required and must be an object");
-        }
-        for (const field of requiredFields) {
-            if (!req.body[field]) {
-                throw new RequestEntryNotFoundError(`${field} is required`);
-            }
-        }
     }
 }
 

@@ -10,9 +10,9 @@ import jwt from "jsonwebtoken";
 import { SessionRotateError } from "../../../../domain/errors/SessionRotateError.js";
 import { httpOnlyCookieOptions, csrfCookieOptions } from "../util/cookieSettings.js";
 import { checkCsrfHeader } from "../../helpers/csrfHeader.js";
-import { RequestEntryNotFoundError } from "../../errors/RequestEntryNotFound.js";
+import { Controller } from "../base/controller.js";
 
-class AuthController {
+class AuthController extends Controller {
     public static async createVerificationEmail(req: Request, res: Response): Promise<Response> {
         AuthController.checkRequestBodyFields(req, ["email"]);
         const { email } = req.body;
@@ -144,17 +144,6 @@ class AuthController {
         LoggingService.info(`Password reset successfully for user with id: ${user.id}`);
         
         return res.status(200).json({ message: "Password reset successfully" });
-    }
-
-    private static checkRequestBodyFields(req: Request, requiredFields: string[]): void {
-        if(!req.body || typeof req.body !== 'object') {
-            throw new RequestEntryNotFoundError("Request body is required and must be an object");
-        }
-        for (const field of requiredFields) {
-            if (!req.body[field]) {
-                throw new RequestEntryNotFoundError(`${field} is required`);
-            }
-        }
     }
 }
 export default AuthController;
