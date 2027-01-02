@@ -1,4 +1,5 @@
 import AuthController from "./controller.js";
+import { RateLimiter } from "../../middleware/rateLimit.js";
 import { Router } from "express";
 import { createRoutes } from "../util/index.js";
 
@@ -30,6 +31,7 @@ const resource = {
             path: "/login",
             method: "post",
             controller: AuthController.login,
+            middleware: [await RateLimiter.loginIpLimiter(), await RateLimiter.loginUsernameIpLimiter()],
         },
         {
             path: "/logout",
